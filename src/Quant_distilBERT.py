@@ -2,9 +2,9 @@ import accel_ip
 import torch
 import numpy as np
 import time
-from transformers import DistilBertTokenizer, DistilBertForSequenceClassification
 import os
 os.environ['HF_ENDPOINT'] = 'https://hf-mirror.com'
+from transformers import DistilBertTokenizer, DistilBertForSequenceClassification
 # # Core Function
 # - `call_fpga()`: Handles memory management and parameter configuration for the hardware accelerator
 def call_fpga(A_buf, B_buf, C_buf, accel_ptr, N, K, M, update_A):
@@ -163,7 +163,7 @@ class FPGAQuantizedLinear(torch.nn.Module):
         FPGAQuantizedLinear.call_count += 1
         
         # Retrieve the int32 result.
-        C_int32 = np.array(C_buf)
+        C_int32 = np.array(C_np)
         # Dequantize: convert int32 accumulator to FP32 using the effective scale.
         out_fp32 = C_int32.astype(np.float32) * self.effective_scale
         
@@ -348,9 +348,11 @@ FPGAQuantizedLinear.total_fpga_compute_time = 0.0
 FPGAQuantizedLinear.call_count = 0
 
 # Run inference normally with your existing code
+start_time = time.time()
 with torch.no_grad():
     outputs_fpga = model_int8(inputs.input_ids)
     logits_fpga = outputs_fpga.logits
+fpga_time = time.time() - start_time
 
 # After inference, report the detailed timing
 print(f"FPGA calls: {FPGAQuantizedLinear.call_count}")
@@ -380,6 +382,13 @@ confidence_fpga = probs_fpga[0, predicted_class_fpga].item() * 100
 
 display_model_confidence(logits_cpu, device_name="CPU")
 display_model_confidence(logits_fpga, device_name="FPGA")
+
+# print speedup including overheads
+print(f"FPGA Inference Time (including overheads): {fpga_time:.6f} seconds")
+print(f"Overall Speedup (CPU time / FPGA time): {cpu_time / fpga_time:.2f}x")
+
+
+
 
 # %% [markdown]
 # ## **Final Reflections: FPGA Offloading vs. PyTorch Inference**
