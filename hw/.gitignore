@@ -1,0 +1,63 @@
+# Build directories
+build/
+bin/
+obj/
+out/
+target/
+
+# Vivado files
+proj_*/
+.Xil/
+vivado*
+*webtalk*
+hd_visual/
+output/
+*.cache/
+*.gen/
+*.ip_user_files/
+*.runs/
+*.sim/
+*.hw/
+*.srcs/
+*.xpr
+*.log
+*.jou
+*.str
+*.bit
+*.bin
+*.wdb
+*.sdb
+*.vdb
+*.rlx
+*.rtti
+*.dbg
+*.mem
+*.type
+*.xdbg
+
+# Simulation files
+xsim/
+solution*/
+
+# Object files
+*.o
+*.so
+*.a
+*.lib
+*.dll
+
+# Temporary files
+*~
+*.tmp
+*.temp
+*.swp
+*.swo
+
+# IDE files
+.vscode/
+.idea/
+*.sublime-*
+
+# System files
+.DS_Store
+Thumbs.db
