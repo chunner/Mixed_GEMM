@@ -2,7 +2,9 @@ import accel_ip
 import torch
 from torch.autograd import Function
 import torch.nn as nn
-
+import numpy as np
+from torch.profiler import profile, record_function, ProfilerActivity
+#================== Quantization Utilities =================#
 def quantize_tensor(tensor, mode):
     """
     Quantize the input tensor based on the specified mode.
@@ -22,12 +24,13 @@ def quantize_tensor(tensor, mode):
         abs_max = tensor.abs().max()
         scale = 7.0 / abs_max
         quantize_tensor = (tensor * scale).round().clamp(-8, 7).to(torch.int8)
+        return quantize_tensor.contiguous(), scale
 
 def dequantize_tensor(tensor, scale, mode):
     """
     Dequantize the input tensor to FP32 based on the specified mode.
     """
-    if mode in [0, 1]:
+    if mode in [0, 1]: # Int8 or Int4
         return tensor.float() / scale
     return tensor.float()
 
@@ -36,21 +39,32 @@ class FPGAMatMulFunction(Function):
     @staticmethod
     def forward(ctx, input, weight, bias, instance_ptr, mode):
         """
-        input : [Batch, Sequence, In_Feature] -> Matrix A [N, K]
-        weight: [Out_Feature, In_Feature] -> Matrix B [M, K]
+        input: may be 2D (N, D) or 3D (B, S, D). In case of 3D input,
+        the tensor is reshaped to 2D for matrix multiplication and then reshaped back.
+        weight: 2D tensor (M, K)
+        bias: 1D tensor (M,) or None
         """
         # 1. dimension handling
         orig_shape = input.shape
-        N = input.numel() // input.shape[-1]
-        K = input.shape[-1]
+        if input.dim() == 3:
+            B, S, D = input.shape 
+            input_flat = input.reshape(B * S, D)
+        else:
+            input_flat = input
+
+        N = input_flat.shape[0]
+        K = input.shape[1]
         M = weight.shape[0]
-        input_flat = input.view(N, K)
-        weight_T = weight.t().contiguous() # [K, N]
+
+        # 2. quantize weight
+        weight_T = weight.t().contiguous() # [M, K] -> [K, M]
         q_weight, scale_wt = quantize_tensor(weight_T, mode)
+
         # 3. config output tensor
         final_dtype = torch.float32
         final_output = torch.zeros((N, M), dtype=final_dtype, device='cpu')
-        hw_output_dtype = torch.int32 if mode in [0, 1] else final_dtype
+        hw_output_dtype = torch.int32 if mode in [0, 1] else torch.float32
+
         # 4. FPGA matmul
         MAX_HW_N = 64
         for start_row in range(0, N, MAX_HW_N):
@@ -89,7 +103,7 @@ class FPGAMatMulFunction(Function):
 
 
 class FPGALinear(nn.Module):
-    def __init__(self, original_linear, mode, instance_ptr, mem_manager):
+    def __init__(self, original_linear, mode, instance_ptr):
         super().__init__()
         self.in_features = original_linear.in_features
         self.out_features = original_linear.out_features
@@ -140,3 +154,94 @@ def replace_bert_layers(model, config_map, instance_ptr, path=''):
         else:
             # 递归处理子模块 (如 Attention 块内部)
             replace_bert_layers(module, config_map, instance_ptr, curr_path)
+
+#================== Model Confidence Display =================#
+def display_model_confidence(logits, device_name="Model"):
+    """
+    Converts logits to probabilities and prints a user-friendly confidence message.
+
+    Parameters:
+    logits (torch.Tensor): The raw model output (logits).
+    device_name (str): Name of the device (e.g., "CPU", "FPGA") for comparison.
+    """
+    # Convert logits to probabilities
+    probs = torch.softmax(logits, dim=1)
+
+    # Get predicted class and confidence
+    predicted_class = torch.argmax(probs, dim=1).item()
+    confidence = probs[0, predicted_class].item() * 100
+
+    # Print result
+    print(f"{device_name}: The model is {confidence:.2f}% confident in predicting class {predicted_class}.")
+
+
+def compute_activation_scale(activation_list, percentile=99.9, use_demo=0):
+    """
+    Computes a global activation scale from a calibration set of activations.
+    
+    Parameters:
+      activation_list: List of NumPy arrays representing activations 
+                       (for example, from the embedding layer).
+      percentile:      The percentile to use for robust scale computation (if use_demo=0).
+      use_demo:        If set to 1, uses the demo method (scale = max_abs_value/127.0);
+                       otherwise, uses the robust method (scale = percentile_value/127.0).
+    
+    Returns:
+      A scaling factor computed as:
+         - Demo method: scale = (max(|activations|)) / 127.0
+         - Robust method: scale = (percentile(|activations|)) / 127.0
+    """
+    # Concatenate all activations from the calibration samples into one array.
+    all_activations = np.concatenate([act.flatten() for act in activation_list])
+    
+    if use_demo:
+        # Demo method: use the maximum absolute value.
+        act_abs_max = np.max(np.abs(all_activations))
+        scale = act_abs_max / 127.0 if act_abs_max != 0 else 1.0
+    else:
+        # Robust method: use the specified percentile.
+        act_abs_percentile = np.percentile(np.abs(all_activations), percentile)
+        scale = act_abs_percentile / 127.0 if act_abs_percentile != 0 else 1.0
+    
+    return scale
+
+def register_qkv_profiling_hooks(model):
+    """
+    为模型中的 Q, K, V 线性层注册 Profiler 钩子，以便单独统计它们的耗时。
+    """
+    def get_hook(name):
+        def hook(module, input, output):
+            # 这个上下文管理器会自动记录名为 name 的代码块耗时
+            with record_function(name):
+                pass 
+        return hook
+
+    # 遍历所有 Transformer 层
+    for i, layer in enumerate(model.distilbert.transformer.layer):
+        # 注册 Forward Pre-hook (在 forward 执行前触发)
+        # 注意：为了包裹住整个 forward 执行，通常需要更复杂的 wrapper，
+        # 但简单的 record_function 只能标记点。
+        # 更有效的方法是使用 forward_pre_hook 和 forward_hook 配合，或者直接 wrap 模块。
+        
+        # 方法：直接替换 forward 方法来包裹 record_function
+        # 1. Q Layer
+        original_q_forward = layer.attention.q_lin.forward
+        def new_q_forward(x, original=original_q_forward):
+            with record_function("CPU_QKV_Linear"):
+                return original(x)
+        layer.attention.q_lin.forward = new_q_forward
+
+        # 2. K Layer
+        original_k_forward = layer.attention.k_lin.forward
+        def new_k_forward(x, original=original_k_forward):
+            with record_function("CPU_QKV_Linear"):
+                return original(x)
+        layer.attention.k_lin.forward = new_k_forward
+
+        # 3. V Layer
+        original_v_forward = layer.attention.v_lin.forward
+        def new_v_forward(x, original=original_v_forward):
+            with record_function("CPU_QKV_Linear"):
+                return original(x)
+        layer.attention.v_lin.forward = new_v_forward
+
