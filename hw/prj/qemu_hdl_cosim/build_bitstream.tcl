@@ -23,9 +23,17 @@ if {[get_property PROGRESS [get_runs synth_1]] != "100%"} {
 # -to_step write_bitstream 会让它跑完布局布线后自动生成 .bit 文件
 puts "Starting Implementation and Bitstream Generation..."
 reset_run impl_1
+# ---------------------------------------------------------------------
+# 【新增部分】修改实现策略
+# ---------------------------------------------------------------------
+# 针对你微小的时序违例，Performance_Explore 是最有效的标准策略
+# 它会让 Vivado 尝试多种不同的算法组合来优化关键路径
+set_property strategy Performance_Explore [get_runs impl_1]
+# 【备选方案】如果上面的策略跑完还是不过，下次可以尝试更强力的 "ExtraTimingOpt"：
+# set_property strategy Performance_ExtraTimingOpt [get_runs impl_1]
+# ---------------------------------------------------------------------
 launch_runs impl_1 -to_step write_bitstream -jobs 48
 wait_on_run impl_1
-
 # 检查实现是否成功
 if {[get_property PROGRESS [get_runs impl_1]] != "100%"} {
     puts "ERROR: Implementation failed."
