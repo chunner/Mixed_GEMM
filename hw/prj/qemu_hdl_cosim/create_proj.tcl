@@ -1,6 +1,6 @@
 # create_project proj_opae_fim ./proj_opae_fim -part xc7a200tfbg676-2 -f
 # set_property board_part xilinx.com:ac701:part0:1.4 [current_project]
-create_project proj_opae_fim ./proj_opae_fim -part xcvu37p-fsvh2892-2-e -f
+create_project proj_opae_fim ./proj_opae_fim -part xcvu37p_CIV-fsvh2892-2-e -f
 
 
 #    ../../../../rspwfpgas-mat-mul_-sa/MatMul_SA/solution1/impl/ip/
@@ -13,5 +13,5 @@ set_property ip_repo_paths [lappend AFU_IP_PATH [get_property ip_repo_paths [cur
 update_ip_catalog
 
 
-add_files -norecurse ../../src/hdl/virtio_csr.v
+# add_files -norecurse ../../src/hdl/virtio_csr.v
 

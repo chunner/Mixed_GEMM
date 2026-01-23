@@ -258,13 +258,13 @@ proc create_root_design { parentCell } {
   connect_bd_net -net util_ds_buf_0_IBUF_OUT  [get_bd_pins util_ds_buf_0/IBUF_OUT] \
   [get_bd_pins xdma_0/sys_clk_gt]
   connect_bd_net -net xdma_0_axi_aclk  [get_bd_pins xdma_0/axi_aclk] \
+  [get_bd_pins mmult_mixed_0/ap_clk] \
   [get_bd_pins smartconnect_0/aclk] \
-  [get_bd_pins smartconnect_1/aclk] \
-  [get_bd_pins mmult_mixed_0/ap_clk]
+  [get_bd_pins smartconnect_1/aclk]
   connect_bd_net -net xdma_0_axi_aresetn  [get_bd_pins xdma_0/axi_aresetn] \
+  [get_bd_pins mmult_mixed_0/ap_rst_n] \
   [get_bd_pins smartconnect_0/aresetn] \
-  [get_bd_pins smartconnect_1/aresetn] \
-  [get_bd_pins mmult_mixed_0/ap_rst_n]
+  [get_bd_pins smartconnect_1/aresetn]
 
   # Create address segments
   assign_bd_address -offset 0x00000000 -range 0x00010000000000000000 -target_address_space [get_bd_addr_spaces mmult_mixed_0/Data_m_axi_gmemA] [get_bd_addr_segs xdma_0/S_AXI_B/BAR0] -force

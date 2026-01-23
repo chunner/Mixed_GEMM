@@ -1,8 +1,8 @@
 close_project -quiet
 source create_proj.tcl
 
-# add custom source file
-add_files -norecurse ../../src/hdl/custom_role.v 
+# # add custom source file
+# add_files -norecurse ../../src/hdl/custom_role.v 
 
 
 source ../../src/ipi/cosim_setup_flow.tcl
