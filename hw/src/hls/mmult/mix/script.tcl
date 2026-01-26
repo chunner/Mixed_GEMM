@@ -12,7 +12,12 @@ add_files -tb mmult_accel_tb.cpp
 
 open_solution solution1 -flow_target vivado
 set_part {xcvu37p_CIV-fsvh2892-2-e}
-create_clock -period 10 -name default
+
+# =========================================================
+# 关键修改：将周期从 10ns 改为 4ns (250MHz)
+# 目的：强迫 HLS 插入更多寄存器，将 24级逻辑切分成更短的路径
+# =========================================================
+create_clock -period 4 -name default
 
 ## C simulation
 csim_design -quiet
