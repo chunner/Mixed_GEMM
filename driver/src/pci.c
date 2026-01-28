@@ -52,7 +52,7 @@ uint8_t *pci_map_resource(const char *pci_addr) {
 	snprintf(path, PATH_MAX, "/sys/bus/pci/devices/%s/resource0", pci_addr);
 #endif
 	debug("Mapping PCI resource at %s", path);
-	remove_driver(pci_addr);
+	// remove_driver(pci_addr);
 	enable_dma(pci_addr);
 	int fd = check_err(open(path, O_RDWR), "open pci resource");
 	struct stat stat;

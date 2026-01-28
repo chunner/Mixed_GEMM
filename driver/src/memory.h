@@ -8,9 +8,13 @@
 #include <unistd.h>
 
 struct ixy_device;
+// 2 MB huge pages
+// #define HUGE_PAGE_BITS 21
+// #define HUGE_PAGE_SIZE (1 << HUGE_PAGE_BITS) // 2_097_152 = 2MiB
+// 1 GB huge pages
+#define HUGE_PAGE_BITS 30
+#define HUGE_PAGE_SIZE (1UL << HUGE_PAGE_BITS) // 1_073_741_824 = 1GiB
 
-#define HUGE_PAGE_BITS 21
-#define HUGE_PAGE_SIZE (1 << HUGE_PAGE_BITS) // 2_097_152 = 2MiB
 #define SIZE_PKT_BUF_HEADROOM 40
 
 struct pkt_buf {
