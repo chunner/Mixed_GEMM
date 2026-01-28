@@ -1,98 +1,101 @@
 #include <stdio.h>
-#include <log.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <math.h>
+#include "log.h"
 #include "memory.h"
 #include "half.h"
-
 #include "driver/xmmult_mixed.h"
 
-const char *pci_addr = "0000:00:04.0";
-#define N 6
-#define K 8
-#define M 10
+// ================= 配置区域 =================
+const char *pci_addr = "0000:d8:00.0";
+const char *log_filename = "test_results.log";
+FILE *log_fp = NULL;
+
+#define N 16
+#define K 16
+#define M 16
+
 #define MODE_INT8 0
 #define MODE_INT4 1
 #define MODE_FP16 2
 #define MODE_FP32 3
 
-XMmult_mixed *InstancePtr = NULL;
+// ================= 类型定义与辅助函数 =================
 
-int test_mmult_mixed_int8() {
-    int8_t A[N][K], B[K][M];
-    int32_t C_hw[N][M], C_sw[N][M];
-    // Initialize matrices A and B with random values
-    for (int i = 0; i < N; i++) {
-        for (int j = 0; j < K; j++) {
-            A[i][j] = (rand() % 256) - 128; // Random int8_t value
-        }
-    }
-    for (int i = 0; i < K; i++) {
-        for (int j = 0; j < M; j++) {
-            B[i][j] = (rand() % 256) - 128; // Random int8_t value
-        }
-    }
-    // Perform matrix multiplication in software
-    for (int i = 0; i < N; i++) {
-        for (int j = 0; j < M; j++) {
-            C_sw[i][j] = 0;
-            for (int k = 0; k < K; k++) {
-                C_sw[i][j] += A[i][k] * B[k][j];
+typedef enum {
+    DTYPE_INT8,
+    DTYPE_INT32,
+    DTYPE_FLOAT,
+    DTYPE_HALF
+} DataType;
+
+// 通用矩阵打印函数 (只输出到日志文件)
+void print_matrix_to_log(const char *name, void *data, int rows, int cols, DataType type) {
+    if (!log_fp) return;
+    
+    fprintf(log_fp, "Matrix %s (%dx%d):\n", name, rows, cols);
+    for (int i = 0; i < rows; i++) {
+        for (int j = 0; j < cols; j++) {
+            switch (type) {
+                case DTYPE_INT8:
+                    fprintf(log_fp, "%4d ", ((int8_t*)data)[i * cols + j]);
+                    break;
+                case DTYPE_INT32:
+                    fprintf(log_fp, "%8d ", ((int32_t*)data)[i * cols + j]);
+                    break;
+                case DTYPE_FLOAT:
+                    fprintf(log_fp, "%8.4f ", ((float*)data)[i * cols + j]);
+                    break;
+                case DTYPE_HALF:
+                    fprintf(log_fp, "%8.4f ", half_to_float(((half*)data)[i * cols + j]));
+                    break;
             }
         }
+        fprintf(log_fp, "\n");
     }
-    // Perform matrix multiplication in hardware
-    xmmult_mixed_execute(InstancePtr, (uintptr_t *) A, (uintptr_t *) B, (uintptr_t *) C_hw, N, K, M,
-        MODE_INT8, // mode
-        1, // updataA
-        N * K * sizeof(int8_t), // sizeA
-        K * M * sizeof(int8_t), // sizeB
-        N * M * sizeof(int32_t)  // sizeC
-        );
-    // print results (A, B, C)
-    printf("Matrix A:\n");
-    for (int i = 0; i < N; i++) {
-        for (int j = 0; j < K; j++) {
-            printf("%4d ", A[i][j]);
-        }
-        printf("\n");
-    }
-    printf("Matrix B:\n");
-    for (int i = 0; i < K; i++) {
-        for (int j = 0; j < M; j++) {
-            printf("%4d ", B[i][j]);
-        }
-        printf("\n");
-    }
-    printf("Matrix C (Software):\n");
-    for (int i = 0; i < N; i++) {
-        for (int j = 0; j < M; j++) {
-            printf("%8d ", C_sw[i][j]);
-        }
-        printf("\n");
-    }
-    printf("Matrix C (Hardware):\n");
-    for (int i = 0; i < N; i++) {
-        for (int j = 0; j < M; j++) {
-            printf("%8d ", C_hw[i][j]);
-        }
-        printf("\n");
-    }
-    // Compare results
-    for (int i = 0; i < N; i++) {
-        for (int j = 0; j < M; j++) {
-            if (C_sw[i][j] != C_hw[i][j]) {
-                printf("Mismatch at C[%d][%d]: SW=%d, HW=%d", i, j, C_sw[i][j], C_hw[i][j]);
-                return -1;
-            }
-        }
-    }
+    fprintf(log_fp, "\n");
+}
 
-    printf("===============INT8 matrix multiplication test passed.\n");
+// 通用结果比对函数
+// epsilon: 浮点数允许的误差，整数传 0 即可
+int compare_matrices(void *sw, void *hw, int rows, int cols, DataType type, float epsilon) {
+    int errors = 0;
+    for (int i = 0; i < rows; i++) {
+        for (int j = 0; j < cols; j++) {
+            int idx = i * cols + j;
+            int mismatch = 0;
+            float val_sw = 0, val_hw = 0;
+
+            if (type == DTYPE_INT32) {
+                int32_t s = ((int32_t*)sw)[idx];
+                int32_t h = ((int32_t*)hw)[idx];
+                if (s != h) {
+                    mismatch = 1;
+                    fprintf(log_fp, "[Error] Mismatch at [%d][%d]: SW=%d, HW=%d\n", i, j, s, h);
+                }
+            } else if (type == DTYPE_FLOAT) {
+                val_sw = ((float*)sw)[idx];
+                val_hw = ((float*)hw)[idx];
+                if (fabs(val_sw - val_hw) > epsilon) mismatch = 1;
+            } 
+            
+            if (mismatch && type == DTYPE_FLOAT) {
+                fprintf(log_fp, "[Error] Mismatch at [%d][%d]: SW=%f, HW=%f, Diff=%f\n", 
+                        i, j, val_sw, val_hw, val_sw - val_hw);
+            }
+
+            if (mismatch) return -1; // 遇到错误立即返回，或者 error++ 继续统计
+        }
+    }
     return 0;
 }
+
+// ================= INT4 专用辅助逻辑 =================
 #define bus_t __int128_t
-static int IN_PER_BUS = 32; // number of int4_t per bus_t
+static int IN_PER_BUS = 32;
+
 static inline void store_int4_to_bus(bus_t *bus_ptr, int linear_index, int8_t vsinged) {
-    // clamp to int4
     if (vsinged > 7) vsinged = 7;
     if (vsinged < -8) vsinged = -8;
 
@@ -100,216 +103,218 @@ static inline void store_int4_to_bus(bus_t *bus_ptr, int linear_index, int8_t vs
     int pos_in_bus = linear_index % IN_PER_BUS;
     int shift = pos_in_bus * 4;
     bus_t bus = bus_ptr[bus_idx];
-    bus &= ~((bus_t)0xF << shift); // Clear the 4 bits at position
-    bus |= ((bus_t) (vsinged & 0xF) << shift); // Set the new value
+    bus &= ~((bus_t)0xF << shift);
+    bus |= ((bus_t) (vsinged & 0xF) << shift);
     bus_ptr[bus_idx] = bus;
 }
+
+// ================= 测试用例实现 =================
+
+XMmult_mixed *InstancePtr = NULL;
+
+int test_mmult_mixed_int8() {
+    printf("Testing INT8 mode... ");
+    fprintf(log_fp, "========== TEST INT8 START ==========\n");
+
+    int8_t A[N][K], B[K][M];
+    int32_t C_hw[N][M], C_sw[N][M];
+
+    for (int i = 0; i < N * K; i++) ((int8_t*)A)[i] = (rand() % 256) - 128;
+    for (int i = 0; i < K * M; i++) ((int8_t*)B)[i] = (rand() % 256) - 128;
+
+    // Software Compute
+    for (int i = 0; i < N; i++) {
+        for (int j = 0; j < M; j++) {
+            C_sw[i][j] = 0;
+            for (int k = 0; k < K; k++) C_sw[i][j] += A[i][k] * B[k][j];
+        }
+    }
+
+    // Hardware Compute
+    xmmult_mixed_execute(InstancePtr, (uintptr_t *)A, (uintptr_t *)B, (uintptr_t *)C_hw, 
+                         N, K, M, MODE_INT8, 1, 
+                         N * K * sizeof(int8_t), K * M * sizeof(int8_t), N * M * sizeof(int32_t));
+
+    // Log & Compare
+    print_matrix_to_log("A", A, N, K, DTYPE_INT8);
+    print_matrix_to_log("B", B, K, M, DTYPE_INT8);
+    print_matrix_to_log("C_SW", C_sw, N, M, DTYPE_INT32);
+    print_matrix_to_log("C_HW", C_hw, N, M, DTYPE_INT32);
+
+    if (compare_matrices(C_sw, C_hw, N, M, DTYPE_INT32, 0) == 0) {
+        printf("PASS\n");
+        return 0;
+    } else {
+        printf("FAIL (See log)\n");
+        return -1;
+    }
+}
+
 int test_mmult_mixed_int4() {
+    printf("Testing INT4 mode... ");
+    fprintf(log_fp, "========== TEST INT4 START ==========\n");
+
     int8_t A_ref[N][K], B_ref[K][M];
     int32_t C_hw[N][M], C_sw[N][M];
-    // Initialize matrices A and B with random values
-    for (int i = 0; i < N; i++) {
-        for (int j = 0; j < K; j++) {
-            A_ref[i][j] = (rand() % 16) - 8; // Random int4_t value
-        }
-    }
-    for (int i = 0; i < K; i++) {
-        for (int j = 0; j < M; j++) {
-            B_ref[i][j] = (rand() % 16) - 8; // Random int4_t value
-        }
-    }
-    // Pack int4_t matrices into int8_t matrices
+    
+    // Allocate bus aligned memory
     bus_t A_bus[(N * K + IN_PER_BUS - 1) / IN_PER_BUS];
     bus_t B_bus[(K * M + IN_PER_BUS - 1) / IN_PER_BUS];
+
+    // Init Data and Pack
     for (int i = 0; i < N; i++) {
         for (int j = 0; j < K; j++) {
+            A_ref[i][j] = (rand() % 16) - 8;
             store_int4_to_bus(A_bus, i * K + j, A_ref[i][j]);
         }
     }
     for (int i = 0; i < K; i++) {
         for (int j = 0; j < M; j++) {
+            B_ref[i][j] = (rand() % 16) - 8;
             store_int4_to_bus(B_bus, i * M + j, B_ref[i][j]);
         }
     }
-    // Perform matrix multiplication in software
+
+    // Software Compute
     for (int i = 0; i < N; i++) {
         for (int j = 0; j < M; j++) {
             C_sw[i][j] = 0;
-            for (int k = 0; k < K; k++) {
-                C_sw[i][j] += A_ref[i][k] * B_ref[k][j];
-            }
+            for (int k = 0; k < K; k++) C_sw[i][j] += A_ref[i][k] * B_ref[k][j];
         }
-    }
-    // Perform matrix multiplication in hardware
-    xmmult_mixed_execute(InstancePtr, (uintptr_t *) A_bus, (uintptr_t *) B_bus, (uintptr_t *) C_hw, N, K, M,
-        MODE_INT4, // mode
-        1, // updataA
-        N * K / 2, // sizeA
-        K * M / 2, // sizeB
-        N * M * sizeof(int32_t)  // sizeC
-    );
-    // print results (A, B, C)
-    printf("Matrix A (int4):\n");
-    for (int i = 0; i < N; i++) {
-        for (int j = 0; j < K; j++) {
-            printf("%4d ", A_ref[i][j]);
-        }
-        printf("\n");
-    }
-    printf("Matrix B (int4):\n");
-    for (int i = 0; i < K; i++) {
-        for (int j = 0; j < M; j++) {
-            printf("%4d ", B_ref[i][j]);
-        }
-        printf("\n");
-    }
-    printf("Matrix C (Software):\n");
-    for (int i = 0; i < N; i++) {
-        for (int j = 0; j < M; j++) {
-            printf("%8d ", C_sw[i][j]);
-        }
-        printf("\n");
-    }
-    printf("Matrix C (Hardware):\n");
-    for (int i = 0; i < N; i++) {
-        for (int j = 0; j < M; j++) {
-            printf("%8d ", C_hw[i][j]);
-        }
-        printf("\n");
     }
 
-    // Compare results
-    for (int i = 0; i < N; i++) {
-        for (int j = 0; j < M; j++) {
-            if (C_sw[i][j] != C_hw[i][j]) {
-                printf("Mismatch at C[%d][%d]: SW=%d, HW=%d", i, j, C_sw[i][j], C_hw[i][j]);
-                return -1;
-            }
-        }
+    // Hardware Compute
+    xmmult_mixed_execute(InstancePtr, (uintptr_t *)A_bus, (uintptr_t *)B_bus, (uintptr_t *)C_hw, 
+                         N, K, M, MODE_INT4, 1, 
+                         N * K / 2, K * M / 2, N * M * sizeof(int32_t));
+
+    // Log & Compare (Log reference unpacked int8 matrices for readability)
+    print_matrix_to_log("A_REF (INT4 unrolled)", A_ref, N, K, DTYPE_INT8);
+    print_matrix_to_log("B_REF (INT4 unrolled)", B_ref, K, M, DTYPE_INT8);
+    print_matrix_to_log("C_SW", C_sw, N, M, DTYPE_INT32);
+    print_matrix_to_log("C_HW", C_hw, N, M, DTYPE_INT32);
+
+    if (compare_matrices(C_sw, C_hw, N, M, DTYPE_INT32, 0) == 0) {
+        printf("PASS\n");
+        return 0;
+    } else {
+        printf("FAIL (See log)\n");
+        return -1;
     }
-    printf("===============INT4 matrix multiplication test passed.\n");
-    return 0;
 }
 
 int test_mmult_mixed_fp16() {
+    printf("Testing FP16 mode... ");
+    fprintf(log_fp, "========== TEST FP16 START ==========\n");
+
     half A[N][K], B[K][M];
     float C_hw[N][M], C_sw[N][M];
-    // Initialize matrices A and B with random values
-    for (int i = 0; i < N; i++) {
-        for (int j = 0; j < K; j++) {
-            A[i][j] = float_to_half(((float)rand() / RAND_MAX) * 2.0f - 1.0f); // Random half value
-        }
-    }
-    for (int i = 0; i < K; i++) {
-        for (int j = 0; j < M; j++) {
-            B[i][j] = float_to_half(((float)rand() / RAND_MAX) * 2.0f - 1.0f); // Random half value
-        }
-    }
-    // Perform matrix multiplication in software
+
+    for (int i = 0; i < N * K; i++) ((half*)A)[i] = float_to_half(((float)rand() / RAND_MAX) * 2.0f - 1.0f);
+    for (int i = 0; i < K * M; i++) ((half*)B)[i] = float_to_half(((float)rand() / RAND_MAX) * 2.0f - 1.0f);
+
+    // Software Compute
     for (int i = 0; i < N; i++) {
         for (int j = 0; j < M; j++) {
             C_sw[i][j] = 0.0f;
-            for (int k = 0; k < K; k++) {
+            for (int k = 0; k < K; k++) 
                 C_sw[i][j] += half_to_float(A[i][k]) * half_to_float(B[k][j]);
-            }
         }
     }
-    // Perform matrix multiplication in hardware
-    xmmult_mixed_execute(InstancePtr, (uintptr_t *) A, (uintptr_t *) B, (uintptr_t *) C_hw, N, K, M,
-        MODE_FP16, // mode
-        1, // updataA
-        N * K * sizeof(half), // sizeA
-        K * M * sizeof(half), // sizeB
-        N * M * sizeof(float)  // sizeC
-    );
-    // Compare results
-    for (int i = 0; i < N; i++) {
-        for (int j = 0; j < M; j++) {
-            float diff = C_sw[i][j] - C_hw[i][j];
-            if (diff < -0.01f || diff > 0.01f) {
-                printf("Mismatch at C[%d][%d]: SW=%f, HW=%f\n", i, j, C_sw[i][j], C_hw[i][j]);
-                return -1;
-            }
-        }
+
+    // Hardware Compute
+    xmmult_mixed_execute(InstancePtr, (uintptr_t *)A, (uintptr_t *)B, (uintptr_t *)C_hw, 
+                         N, K, M, MODE_FP16, 1, 
+                         N * K * sizeof(half), K * M * sizeof(half), N * M * sizeof(float));
+
+    // Log & Compare
+    print_matrix_to_log("A", A, N, K, DTYPE_HALF);
+    print_matrix_to_log("B", B, K, M, DTYPE_HALF);
+    print_matrix_to_log("C_SW", C_sw, N, M, DTYPE_FLOAT);
+    print_matrix_to_log("C_HW", C_hw, N, M, DTYPE_FLOAT);
+
+    if (compare_matrices(C_sw, C_hw, N, M, DTYPE_FLOAT, 0.01f) == 0) {
+        printf("PASS\n");
+        return 0;
+    } else {
+        printf("FAIL (See log)\n");
+        return -1;
     }
-    printf("===============FP16 matrix multiplication test passed.\n");
-    return 0;
 }
+
 int test_mmult_mixed_fp32() {
+    printf("Testing FP32 mode... ");
+    fprintf(log_fp, "========== TEST FP32 START ==========\n");
+
     float A[N][K], B[K][M], C_hw[N][M], C_sw[N][M];
-    // Initialize matrices A and B with random values
-    for (int i = 0; i < N; i++) {
-        for (int j = 0; j < K; j++) {
-            A[i][j] = ((float)rand() / RAND_MAX) * 2.0f - 1.0f; // Random float value
-        }
-    }
-    for (int i = 0; i < K; i++) {
-        for (int j = 0; j < M; j++) {
-            B[i][j] = ((float)rand() / RAND_MAX) * 2.0f - 1.0f; // Random float value
-        }
-    }
-    // Perform matrix multiplication in software
+
+    for (int i = 0; i < N * K; i++) ((float*)A)[i] = ((float)rand() / RAND_MAX) * 2.0f - 1.0f;
+    for (int i = 0; i < K * M; i++) ((float*)B)[i] = ((float)rand() / RAND_MAX) * 2.0f - 1.0f;
+
+    // Software Compute
     for (int i = 0; i < N; i++) {
         for (int j = 0; j < M; j++) {
             C_sw[i][j] = 0.0f;
-            for (int k = 0; k < K; k++) {
-                C_sw[i][j] += A[i][k] * B[k][j];
-            }
+            for (int k = 0; k < K; k++) C_sw[i][j] += A[i][k] * B[k][j];
         }
     }
-    // Perform matrix multiplication in hardware
-    xmmult_mixed_execute(InstancePtr, (uintptr_t *) A, (uintptr_t *) B, (uintptr_t *) C_hw, N, K, M,
-        MODE_FP32, // mode
-        1, // updataA
-        N * K * sizeof(float), // sizeA
-        K * M * sizeof(float), // sizeB
-        N * M * sizeof(float)  // sizeC
-    );
-    // print results (A, B, C)
-    printf("Matrix A:\n");
-    for (int i = 0; i < N; i++) {
-        for (int j = 0; j < K; j++) {
-            printf("%8.4f ", A[i][j]);
-        }
-        printf("\n");
+
+    // Hardware Compute
+    xmmult_mixed_execute(InstancePtr, (uintptr_t *)A, (uintptr_t *)B, (uintptr_t *)C_hw, 
+                         N, K, M, MODE_FP32, 1, 
+                         N * K * sizeof(float), K * M * sizeof(float), N * M * sizeof(float));
+
+    // Log & Compare
+    print_matrix_to_log("A", A, N, K, DTYPE_FLOAT);
+    print_matrix_to_log("B", B, K, M, DTYPE_FLOAT);
+    print_matrix_to_log("C_SW", C_sw, N, M, DTYPE_FLOAT);
+    print_matrix_to_log("C_HW", C_hw, N, M, DTYPE_FLOAT);
+
+    if (compare_matrices(C_sw, C_hw, N, M, DTYPE_FLOAT, 0.0001f) == 0) {
+        printf("PASS\n");
+        return 0;
+    } else {
+        printf("FAIL (See log)\n");
+        return -1;
     }
-    printf("Matrix B:\n");
-    for (int i = 0; i < K; i++) {
-        for (int j = 0; j < M; j++) {
-            printf("%8.4f ", B[i][j]);
-        }
-        printf("\n");
-    }
-    printf("Matrix C (Software):\n");
-    for (int i = 0; i < N; i++) {
-        for (int j = 0; j < M; j++) {
-            printf("%10.4f ", C_sw[i][j]);
-        }
-        printf("\n");
-    }
-    printf("Matrix C (Hardware):\n");
-    for (int i = 0; i < N; i++) {
-        for (int j = 0; j < M; j++) {
-            printf("%10.4f ", C_hw[i][j]);
-        }
-        printf("\n");
-    }
-    // Compare results
-    for (int i = 0; i < N; i++) {
-        for (int j = 0; j < M; j++) {
-            float diff = C_sw[i][j] - C_hw[i][j];
-            if (diff < -0.0001f || diff > 0.0001f) {
-                printf("Mismatch at C[%d][%d]: SW=%f, HW=%f\n", i, j, C_sw[i][j], C_hw[i][j]);
-                return -1;
-            }
-        }
-    }
-    printf("===============FP32 matrix multiplication test passed.\n");
 }
+
+// ================= 主函数 =================
+
 int main() {
+    // 1. 初始化日志
+    log_fp = fopen(log_filename, "w");
+    if (!log_fp) {
+        printf("Error: Could not open log file %s\n", log_filename);
+        return -1;
+    }
+    printf("Test started. Detailed matrix data will be written to '%s'.\n", log_filename);
+
+    // 2. 初始化硬件
     InstancePtr = xmmult_mixed_device_init(pci_addr);
-    test_mmult_mixed_int8();
-    test_mmult_mixed_int4();
-    test_mmult_mixed_fp16();
-    test_mmult_mixed_fp32();
+    if (!InstancePtr) {
+        printf("Failed to initialize device at %s\n", pci_addr);
+        fclose(log_fp);
+        return -1;
+    }
+
+    // 3. 执行测试
+    int error_count = 0;
+    
+    if (test_mmult_mixed_int8() != 0) error_count++;
+    if (test_mmult_mixed_int4() != 0) error_count++;
+    if (test_mmult_mixed_fp16() != 0) error_count++;
+    if (test_mmult_mixed_fp32() != 0) error_count++;
+
+    // 4. 总结
+    printf("--------------------------------------------------\n");
+    if (error_count == 0) {
+        printf("ALL TESTS PASSED.\n");
+    } else {
+        printf("TOTAL ERRORS: %d\n", error_count);
+    }
+
+    // 5. 清理
+    fclose(log_fp);
+    return error_count;
 }

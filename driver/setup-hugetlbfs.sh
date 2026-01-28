@@ -9,7 +9,7 @@
 # do
 # 	echo 512 > "$i"/hugepages/hugepages-2048kB/nr_hugepages
 # done
-#!/bin/bash
+# #!/bin/bash
 
 # 创建挂载点（为了区分，建议改名，例如 /mnt/huge_1g）
 mkdir -p /mnt/huge_1g
