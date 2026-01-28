@@ -21,7 +21,7 @@ typedef __uint128_t MEM_TYPE;
 #define MAX_K 3072
 #define MAX_M 3072
 #define MAX_A 64 * 3072 * 4 // 768 KB
-#define MAX_B 768 * 3072 * 4 // 9 MB
+#define MAX_B 3072 * 3072 * 4 // 9 MB
 #define MAX_C 64 * 3072 * 4 // 768 KB
 int is_device_iommu_enabled(const char *pci_addr) {
     char path[256];

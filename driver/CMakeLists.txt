@@ -14,7 +14,7 @@ set(CMAKE_C_STANDARD 11)
 # )
 
 # debug mod
-add_compile_options(-g -O0 -march=native -fno-omit-frame-pointer -std=c11
+add_compile_options(-g -O0 -march=native -fno-omit-frame-pointer -std=gnu11
 	-D_XOPEN_SOURCE=700
 	-D_DEFAULT_SOURCE
 	-Wall
