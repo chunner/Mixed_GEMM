@@ -23,31 +23,41 @@ typedef __uint128_t MEM_TYPE;
 #define MAX_A 64 * 3072 * 4 // 768 KB
 #define MAX_B 768 * 3072 * 4 // 9 MB
 #define MAX_C 64 * 3072 * 4 // 768 KB
+int is_device_iommu_enabled(const char *pci_addr) {
+    char path[256];
+    struct stat st;
+
+    // 构造路径: /sys/bus/pci/devices/0000:3b:00.0/iommu_group
+    snprintf(path, sizeof(path), "/sys/bus/pci/devices/%s/iommu_group", pci_addr);
+
+    // 检查该符号链接是否存在
+    if (lstat(path, &st) == 0) {
+        // 文件存在，说明该设备在 IOMMU 组中
+        return 1;
+    }
+    
+    return 0;
+}
 
 XMmult_mixed *xmmult_mixed_device_init(const char *pci_addr) {
     ixy_log_init("xmmult_mixed.log");
-    remove_driver(pci_addr);
 
-    char iommu_path[PATH_MAX];
-    snprintf(iommu_path, sizeof(iommu_path), "/sys/bus/pci/devices/%s/iommu_group", pci_addr);
-    // 使用 access(..., F_OK) 检查文件是否存在
-    if (access(iommu_path, F_OK) == 0) {
-        // 文件存在，说明开启了 IOMMU，可以安全调用 vfio_init
+    if (is_device_iommu_enabled(pci_addr) == 1) {
         int vfio_fd = vfio_init(pci_addr);
         if (vfio_fd != -1) {
             info("IOMMU/VFIO mode enabled. Container FD: %d", vfio_fd);
             set_vfio_container(vfio_fd);
         }
     } else {
-        // 文件不存在，说明没开 IOMMU，跳过 vfio_init 以免程序崩溃
+        remove_driver(pci_addr);
         info("No IOMMU group found for device %s. Running in Legacy (Hugepages) mode.", pci_addr);
     }
 
     XMmult_mixed *InstancePtr = calloc(1, sizeof(XMmult_mixed));
     InstancePtr->Control_BaseAddress = (u64) pci_map_resource(pci_addr);
-    InstancePtr->dma_A = memory_allocate_dma(2 * 1024 * 1024, 1); // 2 MB
-    InstancePtr->dma_B = memory_allocate_dma(2 * 1024 * 1024, 1); // 2 MB
-    InstancePtr->dma_C = memory_allocate_dma(2 * 1024 * 1024, 1); // 2 MB
+    InstancePtr->dma_A = memory_allocate_dma(MAX_A, 1);
+    InstancePtr->dma_B = memory_allocate_dma(MAX_B, 1);
+    InstancePtr->dma_C = memory_allocate_dma(MAX_C, 1); 
 
     InstancePtr->IsReady = XIL_COMPONENT_IS_READY;
     XMmult_mixed_InterruptGlobalDisable(InstancePtr);
