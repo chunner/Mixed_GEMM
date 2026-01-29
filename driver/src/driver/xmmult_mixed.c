@@ -92,5 +92,7 @@ int xmmult_mixed_execute(XMmult_mixed *InstancePtr, const uintptr_t A, const uin
     _mm_mfence();
     // 5. Copy result back to host memory
     memcpy((void *) C, (void *) InstancePtr->dma_C.virt, C_size);
+
+    _mm_mfence();
     return 0;
 }
