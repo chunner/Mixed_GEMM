@@ -12,9 +12,9 @@ const char *pci_addr = "0000:d8:00.0";
 const char *log_filename = "test_results.log";
 FILE *log_fp = NULL;
 
-#define N 16
-#define K 16
-#define M 16
+#define N 64
+#define K 3072
+#define M 768
 
 #define MODE_INT8 0
 #define MODE_INT4 1
