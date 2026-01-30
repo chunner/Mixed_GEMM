@@ -45,6 +45,7 @@ class FPGAMatMulFunction(Function):
         bias: 1D tensor (M,) or None
         """
         # 1. dimension handling
+        print("[FPGAMatMulFunction] : input shape:", input.shape, "weight shape:", weight.shape)
         orig_shape = input.shape
         if input.dim() == 3:
             B, S, D = input.shape 
@@ -53,8 +54,9 @@ class FPGAMatMulFunction(Function):
             input_flat = input
 
         N = input_flat.shape[0]
-        K = input.shape[1]
+        K = input_flat.shape[1]
         M = weight.shape[0]
+        print("N:", N, "K:", K, "M:", M)
 
         # 2. quantize weight
         weight_T = weight.t().contiguous() # [M, K] -> [K, M]
@@ -146,7 +148,8 @@ def replace_bert_layers(model, config_map, instance_ptr, path=''):
                     break
             
             # 只有当非 FP32 或显式要求加速时才替换
-            if selected_mode != 3: 
+            # if selected_mode != 3: 
+            if True:
                 print(f"Replacing {curr_path} with FPGA Mode {selected_mode}")
                 fpga_layer = FPGALinear(module, selected_mode, instance_ptr)
                 setattr(model, name, fpga_layer)

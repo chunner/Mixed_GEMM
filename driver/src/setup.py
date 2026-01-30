@@ -13,6 +13,7 @@ ext_modules = [
                  'interrupts.c',
                  'memory.c',
                  'pci.c',
+                 'log.c',
                  'libixy-vfio.c',
                  'stats.c'],
         include_dirs=['include', 
