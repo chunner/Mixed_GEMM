@@ -1,20 +1,22 @@
 import accel_ip
 import torch
-import numpy as np
 import time
 import os
 from torch.profiler import profile, ProfilerActivity
-os.environ['HF_ENDPOINT'] = 'https://hf-mirror.com'
+# os.environ['HF_ENDPOINT'] = 'https://hf-mirror.com'
+os.environ['TRANSFORMERS_OFFLINE'] = '1'
+os.environ['HF_HUB_OFFLINE'] = '1'
 from transformers import DistilBertTokenizer, DistilBertForSequenceClassification
-from tool import quantize_tensor, dequantize_tensor, FPGALinear, replace_bert_layers, display_model_confidence, compute_activation_scale, register_qkv_profiling_hooks
+from tool import replace_bert_layers, display_model_confidence, compute_activation_scale, register_qkv_profiling_hooks
 
-pci_addr = os.environ.get('PCI_ADDR')
+pci_addr = "0000:d8:00.0"
 accel_ptr = accel_ip.xmmult_mixed_device_init(pci_addr)
 
 # 1. Load and Quantize the Model
-model_name = "distilbert-base-uncased-finetuned-sst-2-english" # distilBERT fine-tuned on SST-2 for sentiment classification (positive/negative)
-tokenizer = DistilBertTokenizer.from_pretrained(model_name)
-model = DistilBertForSequenceClassification.from_pretrained(model_name)
+# model_name = "distilbert-base-uncased-finetuned-sst-2-english" # distilBERT fine-tuned on SST-2 for sentiment classification (positive/negative)
+model_name = "/home/aihuachun/models/distilbert_sst2"
+tokenizer = DistilBertTokenizer.from_pretrained(model_name, local_files_only=True)
+model = DistilBertForSequenceClassification.from_pretrained(model_name, local_files_only=True)
 model.eval()
 
 # 2. Gather a Calibration Set of Activations to Compute a Global Activation Scale
@@ -70,36 +72,135 @@ print("CPU Logits:", logits_cpu)
 #define MODE_FP16 2
 #define MODE_FP32 3
 config_map = {
-    "transformer.layer.0.attention.q_lin": 0, # INT8
-    "transformer.layer.0.attention.k_lin": 0, # INT8
-    "transformer.layer.0.attention.v_lin": 0, # INT8
-    "transformer.layer.0.output_lin": 0,      # INT8
-    "transformer.layer.0.ffn.lin1": 0,          # INT8 
-    "transformer.layer.0.ffn.lin2": 0,          # INT8 
+    # Apply INT4 to all layers
+    # "transformer.layer.0.attention.q_lin": 1, 
+    # "transformer.layer.0.attention.k_lin": 1, 
+    # "transformer.layer.0.attention.v_lin": 1, 
+    # "transformer.layer.0.attention.out_lin": 1,      
+    # "transformer.layer.0.ffn.lin1": 1,        
+    # "transformer.layer.0.ffn.lin2": 1,        
 
-    "transformer.layer.1.attention.q_lin": 1, # INT4
-    "transformer.layer.1.attention.k_lin": 1, # INT4
-    "transformer.layer.1.attention.v_lin": 1, # INT4
-    "transformer.layer.1.output_lin": 1,      # INT4
-    "transformer.layer.1.ffn.lin1": 1,          # INT4
-    "transformer.layer.1.ffn.lin2": 1,          # INT4 
+    # "transformer.layer.1.attention.q_lin": 1, 
+    # "transformer.layer.1.attention.k_lin": 1, 
+    # "transformer.layer.1.attention.v_lin": 1, 
+    # "transformer.layer.1.attention.out_lin": 1,      
+    # "transformer.layer.1.ffn.lin1": 1,        
+    # "transformer.layer.1.ffn.lin2": 1,        
 
-    "transformer.layer.2.attention.q_lin": 2, # FP16
-    "transformer.layer.2.attention.k_lin": 2, # FP16
-    "transformer.layer.2.attention.v_lin": 2, # FP16
-    "transformer.layer.2.output_lin": 2,      # FP16
-    "transformer.layer.2.ffn.lin1": 2,          # FP16
-    "transformer.layer.2.ffn.lin2": 2,          # FP16
+    # "transformer.layer.2.attention.q_lin": 1, 
+    # "transformer.layer.2.attention.k_lin": 1, 
+    # "transformer.layer.2.attention.v_lin": 1, 
+    # "transformer.layer.2.attention.out_lin": 1,      
+    # "transformer.layer.2.ffn.lin1": 1,        
+    # "transformer.layer.2.ffn.lin2": 1,        
 
-    "transformer.layer.3.attention.q_lin": 3, # FP32
-    "transformer.layer.3.attention.k_lin": 3, # FP32
-    "transformer.layer.3.attention.v_lin": 3, # FP32
-    "transformer.layer.3.output_lin": 3,      # FP32
-    "transformer.layer.3.ffn.lin1": 3,          # FP32
-    "transformer.layer.3.ffn.lin2": 3,          # FP32
+    # "transformer.layer.3.attention.q_lin": 1, 
+    # "transformer.layer.3.attention.k_lin": 1, 
+    # "transformer.layer.3.attention.v_lin": 1, 
+    # "transformer.layer.3.attention.out_lin": 1,      
+    # "transformer.layer.3.ffn.lin1": 1,        
+    # "transformer.layer.3.ffn.lin2": 1,        
+
+    # "transformer.layer.4.attention.q_lin": 1, 
+    # "transformer.layer.4.attention.k_lin": 1, 
+    # "transformer.layer.4.attention.v_lin": 1, 
+    # "transformer.layer.4.attention.out_lin": 1,      
+    # "transformer.layer.4.ffn.lin1": 1,        
+    # "transformer.layer.4.ffn.lin2": 1,        
+
+    # "transformer.layer.5.attention.q_lin": 1, 
+    # "transformer.layer.5.attention.k_lin": 1, 
+    # "transformer.layer.5.attention.v_lin": 1, 
+    # "transformer.layer.5.attention.out_lin": 1,      
+    # "transformer.layer.5.ffn.lin1": 1,        
+    # "transformer.layer.5.ffn.lin2": 1,     
+    # Apply INT8 to all layers
+    # "transformer.layer.0.attention.q_lin": 0, 
+    # "transformer.layer.0.attention.k_lin": 0, 
+    # "transformer.layer.0.attention.v_lin": 0, 
+    # "transformer.layer.0.attention.out_lin": 0,      
+    # "transformer.layer.0.ffn.lin1": 0,        
+    # "transformer.layer.0.ffn.lin2": 0,        
+
+    # "transformer.layer.1.attention.q_lin": 0, 
+    # "transformer.layer.1.attention.k_lin": 0, 
+    # "transformer.layer.1.attention.v_lin": 0, 
+    # "transformer.layer.1.attention.out_lin": 0,      
+    # "transformer.layer.1.ffn.lin1": 0,        
+    # "transformer.layer.1.ffn.lin2": 0,        
+
+    # "transformer.layer.2.attention.q_lin": 0, 
+    # "transformer.layer.2.attention.k_lin": 0, 
+    # "transformer.layer.2.attention.v_lin": 0, 
+    # "transformer.layer.2.attention.out_lin": 0,      
+    # "transformer.layer.2.ffn.lin1": 0,        
+    # "transformer.layer.2.ffn.lin2": 0,        
+
+    # "transformer.layer.3.attention.q_lin": 0, 
+    # "transformer.layer.3.attention.k_lin": 0, 
+    # "transformer.layer.3.attention.v_lin": 0, 
+    # "transformer.layer.3.attention.out_lin": 0,      
+    # "transformer.layer.3.ffn.lin1": 0,        
+    # "transformer.layer.3.ffn.lin2": 0,        
+
+    # "transformer.layer.4.attention.q_lin": 0, 
+    # "transformer.layer.4.attention.k_lin": 0, 
+    # "transformer.layer.4.attention.v_lin": 0, 
+    # "transformer.layer.4.attention.out_lin": 0,      
+    # "transformer.layer.4.ffn.lin1": 0,        
+    # "transformer.layer.4.ffn.lin2": 0,        
+
+    # "transformer.layer.5.attention.q_lin": 0, 
+    # "transformer.layer.5.attention.k_lin": 0, 
+    # "transformer.layer.5.attention.v_lin": 0, 
+    # "transformer.layer.5.attention.out_lin": 0,      
+    # "transformer.layer.5.ffn.lin1": 0,        
+    # "transformer.layer.5.ffn.lin2": 0,        
+    # Apply FP16 to all layers
+    "transformer.layer.0.attention.q_lin": 2, 
+    "transformer.layer.0.attention.k_lin": 2, 
+    "transformer.layer.0.attention.v_lin": 2, 
+    "transformer.layer.0.attention.out_lin": 2,      
+    "transformer.layer.0.ffn.lin1": 2,        
+    "transformer.layer.0.ffn.lin2": 2,        
+
+    "transformer.layer.1.attention.q_lin": 2, 
+    "transformer.layer.1.attention.k_lin": 2, 
+    "transformer.layer.1.attention.v_lin": 2, 
+    "transformer.layer.1.attention.out_lin": 2,      
+    "transformer.layer.1.ffn.lin1": 2,        
+    "transformer.layer.1.ffn.lin2": 2,        
+
+    "transformer.layer.2.attention.q_lin": 2, 
+    "transformer.layer.2.attention.k_lin": 2, 
+    "transformer.layer.2.attention.v_lin": 2, 
+    "transformer.layer.2.attention.out_lin": 2,      
+    "transformer.layer.2.ffn.lin1": 2,        
+    "transformer.layer.2.ffn.lin2": 2,        
+
+    "transformer.layer.3.attention.q_lin": 2, 
+    "transformer.layer.3.attention.k_lin": 2, 
+    "transformer.layer.3.attention.v_lin": 2, 
+    "transformer.layer.3.attention.out_lin": 2,      
+    "transformer.layer.3.ffn.lin1": 2,        
+    "transformer.layer.3.ffn.lin2": 2,        
+
+    "transformer.layer.4.attention.q_lin": 2, 
+    "transformer.layer.4.attention.k_lin": 2, 
+    "transformer.layer.4.attention.v_lin": 2, 
+    "transformer.layer.4.attention.out_lin": 2,      
+    "transformer.layer.4.ffn.lin1": 2,        
+    "transformer.layer.4.ffn.lin2": 2,        
+
+    "transformer.layer.5.attention.q_lin": 2, 
+    "transformer.layer.5.attention.k_lin": 2, 
+    "transformer.layer.5.attention.v_lin": 2, 
+    "transformer.layer.5.attention.out_lin": 2,      
+    "transformer.layer.5.ffn.lin1": 2,        
+    "transformer.layer.5.ffn.lin2": 2,     
 }
 
-model_mixed = replace_bert_layers(model, config_map, accel_ptr, path='')
+replace_bert_layers(model, config_map, accel_ptr, path='')
 
 start_time = time.time()
 print("\nStarting Profiling...")
@@ -109,7 +210,7 @@ with profile(
     with_stack=True
 ) as prof:
     with torch.no_grad():
-        outputs_mixed = model_mixed(inputs.input_ids)
+        outputs_mixed = model(inputs.input_ids)
         logits_mixed = outputs_mixed.logits
 fpga_time = time.time() - start_time
 print(prof.key_averages().table(sort_by="cpu_time_total", row_limit=10))
@@ -118,7 +219,8 @@ print(f"Mixed-Precision FPGA Inference Time: {fpga_time:.6f} seconds")
 print("Mixed-Precision FPGA Logits:", logits_mixed)
 
 # =================================== Compare Results
-display_model_confidence(logits_cpu, logits_mixed)
+display_model_confidence(logits_cpu, "Full-Precision CPU")
+display_model_confidence(logits_mixed, "Mixed-Precision FPGA")
 
 
 
