@@ -343,6 +343,7 @@ mmult_bit_gen:
   script:
     - source /opt/Xilinx_2024.2/Vivado/2024.2/settings64.sh
     - Default_val=" "
+
     # - cd acc/mmult
     # - bash run_hls.sh
     # - cd ../script
