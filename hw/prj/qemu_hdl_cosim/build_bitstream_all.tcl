@@ -43,12 +43,14 @@ source $script_bd
 
 # 获取生成的 BD 对象 (通常 bd.tcl 会创建一个 design_1)
 set bd_design [current_bd_design]
+
 # set bd_file   [get_files *.bd]
 set bd_name [get_property NAME [current_bd_design]]
 set bd_file [get_files -quiet "${bd_name}.bd"]
 generate_target all $bd_file
 export_ip_user_files -of_objects $bd_file -no_script -sync -force -quiet
 make_wrapper -files $bd_file -top
+
 puts "INFO: BD Re-created: [get_property NAME $bd_design]"
 
 # --- 4. 添加约束文件 (XDC) ---
