@@ -81,12 +81,10 @@ make_wrapper -files $bd_file -top
 
 # 自动寻找生成的 wrapper 文件并添加
 # Vivado 版本不同路径可能不同，使用 glob 搜索
-set wrapper_files [glob -nocomplain -directory "${project_dir}/${project_name}.gen" -type f -include "*wrapper.v" -include "*wrapper.vhd" -recursive]
+set wrapper_files [glob -nocomplain -directory "${project_dir}/${project_name}.gen" -type f *wrapper.v *wrapper.vhd]
 if {$wrapper_files eq ""} {
-    # 尝试旧版本路径 (.srcs)
-    set wrapper_files [glob -nocomplain -directory "${project_dir}/${project_name}.srcs" -type f -include "*wrapper.v" -include "*wrapper.vhd" -recursive]
+    set wrapper_files [glob -nocomplain -directory "${project_dir}/${project_name}.srcs" -type f *wrapper.v *wrapper.vhd]
 }
-
 if {$wrapper_files ne ""} {
     add_files -norecurse $wrapper_files
     puts "INFO: Wrapper added: $wrapper_files"

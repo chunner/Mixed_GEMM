@@ -350,7 +350,9 @@ mmult_bit_gen:
     # - cp $CI_PROJECT_DIR/pcie_mmult/pcie_mmult.runs/impl_1/pcie_mmult_wrapper.bit $CI_PROJECT_DIR/acc/pcie_mmult_wrapper.bit
     # - cp $CI_PROJECT_DIR/pcie_mmult/pcie_mmult.runs/impl_1/pcie_mmult_wrapper.ltx $CI_PROJECT_DIR/acc/pcie_mmult_wrapper.ltx
     # - echo $CI_COMMIT_SHA > $CI_PROJECT_DIR/hw_version
-    - cd hw/prj/qemu_hdl_cosim
+    - cd hw/src/hls/mmult/fast_mixed
+    - bash run_hls.sh
+    - cd ../../../../prj/qemu_hdl_cosim
     - vivado -mode batch -source build_bitstream_all.tcl -notrace
     - cp $CI_PROJECT_DIR/hw/prj/qemu_hdl_cosim/proj_opae_fim/proj_opae_fim.runs/impl_1/proj_opae_fim_wrapper.bit $CI_PROJECT_DIR/hw/pcie_mmult_wrapper.bit
     - echo $CI_COMMIT_SHA > $CI_PROJECT_DIR/hw_version
