@@ -1,13 +1,24 @@
-# 时钟约束
+# ===========================================================
+# XDMA PCIe Gen4 x8 约束  (XCVU37P-fsvh2892)
+# XDMA 配置: AXI Bridge, Advanced, x8, 16 GT/s
+#   Reference Clock = 100 MHz, AXI Clock = 250 MHz
+#   AXI Addr Width = 64, AXI Data Width = 512-bit
+# ===========================================================
+
+# 时钟约束: PCIe 参考时钟 100 MHz (period = 10 ns)
 create_clock -name sys_clk -period 10 [get_ports {pcie_refclk_clk_p[0]}]
 
-# 时钟引脚 (注意: 去掉 [ 0] 中的空格)
+# 参考时钟引脚 (MGTREFCLK)
 set_property PACKAGE_PIN AR15 [get_ports {pcie_refclk_clk_p[0]}]
 set_property PACKAGE_PIN AR14 [get_ports {pcie_refclk_clk_n[0]}]
 
-# 复位信号
-set_property PACKAGE_PIN BF5 [get_ports pcie_perstn]
-set_property IOSTANDARD LVCMOS18 [get_ports pcie_perstn]
+# 复位信号 (PCIe PERST#, active-low, 异步)
+set_property PACKAGE_PIN BF5       [get_ports pcie_perstn]
+set_property IOSTANDARD  LVCMOS18  [get_ports pcie_perstn]
+set_property PULLUP      true      [get_ports pcie_perstn]
+
+# 复位信号时序例外: 异步复位不参与同步时序分析
+set_false_path -from [get_ports pcie_perstn]
 
 # RXN 通道 (去掉方括号内的空格)
 set_property PACKAGE_PIN AL1  [get_ports {pci_express_rxn[0]}]
