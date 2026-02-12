@@ -84,13 +84,11 @@ generate_target all $bd_file
 export_ip_user_files -of_objects $bd_file -no_script -sync -force -quiet
 
 # 创建 HDL Wrapper
-make_wrapper -files $bd_file -top
+set wrapper_files [make_wrapper -files $bd_file -top -quiet]
 
-# 自动寻找生成的 wrapper 文件并添加
-# Vivado 版本不同路径可能不同，使用 glob 搜索
-set wrapper_files [glob -nocomplain -directory "${project_dir}/${project_name}.gen" -type f *wrapper.v *wrapper.vhd]
+# 某些版本/场景下 make_wrapper 返回空，改用工程文件集兜底检索
 if {$wrapper_files eq ""} {
-    set wrapper_files [glob -nocomplain -directory "${project_dir}/${project_name}.srcs" -type f *wrapper.v *wrapper.vhd]
+    set wrapper_files [get_files -quiet -all -regexp {.*_wrapper\.(v|vhd)$}]
 }
 if {$wrapper_files ne ""} {
     add_files -norecurse $wrapper_files
