@@ -7,7 +7,7 @@
 set project_name    "proj_opae_fim"       ;# 生成的新工程名
 set project_dir     "./${project_name}"         ;# 工程存放目录
 set script_bd       "../../src/ipi/cosim_mmult_accel_mixed_xdma_v2.bd.tcl"        ;# 你的 bd.tcl 路径
-set constraints_files [list "./timing.xdc" "./xdma.xdc"] 
+set constraints_files [list "./xdma.xdc"] 
 # 你的约束文件路径 (如果没有留空或注释掉)
 
 
@@ -16,7 +16,7 @@ set target_part     "xcvu37p_CIV-fsvh2892-2-e"
 # 如果你有开发板名称 (Board Part)，也可以设置，否则留空
 # set board_part      "digilentinc.com:zedboard:part0:1.0"
 
-set num_jobs         32                 ;# 编译核数 (默认保守，避免内存耗尽)
+set num_jobs         1;# 编译核数 (默认保守，避免内存耗尽)
 if {[info exists ::env(VIVADO_JOBS)] && [string is integer -strict $::env(VIVADO_JOBS)] && $::env(VIVADO_JOBS) > 0} {
     set num_jobs $::env(VIVADO_JOBS)
 }
@@ -118,6 +118,13 @@ if {[get_property PROGRESS [get_runs synth_1]] != "100%"} {
 puts "INFO: Launching Implementation..."
 # 时序收敛优先策略: 默认实现在跨时钟复杂设计上通常不够激进
 set_property strategy Performance_ExplorePostRoutePhysOpt [get_runs impl_1]
+set timing_impl_tcl [file normalize "./timing_impl.tcl"]
+if {[file exists $timing_impl_tcl]} {
+    set_property STEPS.OPT_DESIGN.TCL.PRE $timing_impl_tcl [get_runs impl_1]
+    puts "INFO: Implementation pre-hook set: $timing_impl_tcl"
+} else {
+    puts "WARNING: timing_impl.tcl not found, skip extra CDC constraints."
+}
 launch_runs impl_1 -to_step write_bitstream -jobs $num_jobs
 wait_on_run impl_1
 
