@@ -111,6 +111,8 @@ if {[get_property PROGRESS [get_runs synth_1]] != "100%"} {
 
 # --- 7. 运行实现 (Implementation) & Bitstream ---
 puts "INFO: Launching Implementation..."
+# 时序收敛优先策略: 默认实现在跨时钟复杂设计上通常不够激进
+set_property strategy Performance_ExplorePostRoutePhysOpt [get_runs impl_1]
 launch_runs impl_1 -to_step write_bitstream -jobs $num_jobs
 wait_on_run impl_1
 
