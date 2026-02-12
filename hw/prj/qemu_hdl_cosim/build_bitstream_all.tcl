@@ -16,7 +16,12 @@ set target_part     "xcvu37p_CIV-fsvh2892-2-e"
 # 如果你有开发板名称 (Board Part)，也可以设置，否则留空
 # set board_part      "digilentinc.com:zedboard:part0:1.0"
 
-set num_jobs         32                ;# 编译核数
+set num_jobs         32                 ;# 编译核数 (默认保守，避免内存耗尽)
+if {[info exists ::env(VIVADO_JOBS)] && [string is integer -strict $::env(VIVADO_JOBS)] && $::env(VIVADO_JOBS) > 0} {
+    set num_jobs $::env(VIVADO_JOBS)
+}
+set_param general.maxThreads $num_jobs
+puts "INFO: Vivado jobs/threads set to $num_jobs"
 
 # --- 2. 创建工程 ---
 puts "INFO: Creating Project: ${project_name}..."
