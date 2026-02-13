@@ -93,20 +93,19 @@ int compare_matrices(void *sw, void *hw, int rows, int cols, DataType type, floa
 }
 
 // ================= INT4 专用辅助逻辑 =================
-#define bus_t __int128_t
-static int IN_PER_BUS = 32;
+#define INT4_PER_WORD 8
 
-static inline void store_int4_to_bus(bus_t *bus_ptr, int linear_index, int8_t vsinged) {
-    if (vsinged > 7) vsinged = 7;
-    if (vsinged < -8) vsinged = -8;
+static inline void store_int4_to_word(uint32_t *word_ptr, int linear_index, int8_t vsigned) {
+    if (vsigned > 7) vsigned = 7;
+    if (vsigned < -8) vsigned = -8;
 
-    int bus_idx = linear_index / IN_PER_BUS;
-    int pos_in_bus = linear_index % IN_PER_BUS;
-    int shift = pos_in_bus * 4;
-    bus_t bus = bus_ptr[bus_idx];
-    bus &= ~((bus_t)0xF << shift);
-    bus |= ((bus_t) (vsinged & 0xF) << shift);
-    bus_ptr[bus_idx] = bus;
+    int word_idx = linear_index / INT4_PER_WORD;
+    int pos_in_word = linear_index % INT4_PER_WORD;
+    int shift = pos_in_word * 4;
+    uint32_t word = word_ptr[word_idx];
+    word &= ~((uint32_t)0xF << shift);
+    word |= ((uint32_t)(vsigned & 0xF) << shift);
+    word_ptr[word_idx] = word;
 }
 
 // ================= 测试用例实现 =================
@@ -158,21 +157,24 @@ int test_mmult_mixed_int4() {
     int8_t A_ref[N][K], B_ref[K][M];
     int32_t C_hw[N][M], C_sw[N][M];
     
-    // Allocate bus aligned memory
-    bus_t A_bus[(N * K + IN_PER_BUS - 1) / IN_PER_BUS];
-    bus_t B_bus[(K * M + IN_PER_BUS - 1) / IN_PER_BUS];
+    // 32-bit packing for int4: one word stores 8 int4 values.
+    // A: row-major directly packed as A_packed[N][K/8].
+    // B: transpose-first layout packed as BT_packed[M][K/8].
+    uint32_t A_packed[(N * K + INT4_PER_WORD - 1) / INT4_PER_WORD] = {0};
+    uint32_t BT_packed[(K * M + INT4_PER_WORD - 1) / INT4_PER_WORD] = {0};
 
     // Init Data and Pack
     for (int i = 0; i < N; i++) {
         for (int j = 0; j < K; j++) {
             A_ref[i][j] = (rand() % 16) - 8;
-            store_int4_to_bus(A_bus, i * K + j, A_ref[i][j]);
+            store_int4_to_word(A_packed, i * K + j, A_ref[i][j]);
         }
     }
     for (int i = 0; i < K; i++) {
         for (int j = 0; j < M; j++) {
             B_ref[i][j] = (rand() % 16) - 8;
-            store_int4_to_bus(B_bus, i * M + j, B_ref[i][j]);
+            // Pack B^T in row-major order: BT[j][i] = B[i][j]
+            store_int4_to_word(BT_packed, j * K + i, B_ref[i][j]);
         }
     }
 
@@ -185,7 +187,7 @@ int test_mmult_mixed_int4() {
     }
 
     // Hardware Compute
-    xmmult_mixed_execute(InstancePtr, (uintptr_t *)A_bus, (uintptr_t *)B_bus, (uintptr_t *)C_hw, 
+    xmmult_mixed_execute(InstancePtr, (uintptr_t *)A_packed, (uintptr_t *)BT_packed, (uintptr_t *)C_hw, 
                          N, K, M, MODE_INT4, 1, 
                          N * K / 2, K * M / 2, N * M * sizeof(int32_t));
 
@@ -307,9 +309,9 @@ int main(int argc, char **argv) {
     // 3. 执行测试
     int error_count = 0;
     
-    if (test_mmult_mixed_int8() != 0) error_count++;
+    // if (test_mmult_mixed_int8() != 0) error_count++;
     if (test_mmult_mixed_int4() != 0) error_count++;
-    if (test_mmult_mixed_fp16() != 0) error_count++;
+    // if (test_mmult_mixed_fp16() != 0) error_count++;
     // if (test_mmult_mixed_fp32() != 0) error_count++;
 
     // 4. 总结

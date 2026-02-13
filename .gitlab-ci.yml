@@ -392,9 +392,9 @@ acc_deploy:
   tags:
     - run_bert
   script:
-    - dmesg | grep -i -e DMAR -e IOMMU
-    - sudo apt update
-    - sudo apt install -y cmake
+    # - dmesg | grep -i -e DMAR -e IOMMU
+    # - sudo apt update
+    # - sudo apt install -y cmake
 
     # - cd acc/script
     - cd script
