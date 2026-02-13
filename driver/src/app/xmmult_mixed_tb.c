@@ -8,7 +8,8 @@
 #include "driver/xmmult_mixed.h"
 
 // ================= 配置区域 =================
-const char *pci_addr = "0000:d8:00.0";
+// const char *pci_addr = "0000:d8:00.0";
+char pci_addr[20] = "0000:d8:00.0"; // CI 环境下自动传入地址
 const char *log_filename = "test_results.log";
 FILE *log_fp = NULL;
 
@@ -281,7 +282,7 @@ int test_mmult_mixed_fp32() {
 
 // ================= 主函数 =================
 
-int main() {
+int main(int argc, char **argv) {
     // 1. 初始化日志
     log_fp = fopen(log_filename, "w");
     if (!log_fp) {
@@ -291,6 +292,11 @@ int main() {
     printf("Test started. Detailed matrix data will be written to '%s'.\n", log_filename);
 
     // 2. 初始化硬件
+    if (argc > 1) {
+        snprintf(pci_addr, sizeof(pci_addr), "%s", argv[1]);
+    }
+
+
     InstancePtr = xmmult_mixed_device_init(pci_addr);
     if (!InstancePtr) {
         printf("Failed to initialize device at %s\n", pci_addr);
