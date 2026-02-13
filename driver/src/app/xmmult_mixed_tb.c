@@ -169,32 +169,49 @@ int test_mmult_mixed_int8() {
     printf("Testing INT8 mode... ");
     fprintf(log_fp, "========== TEST INT8 START ==========\n");
 
-    int8_t A_ref[M][K], B_ref[K][N];
-    int32_t C_hw[M][N], C_sw[M][N];
     TimeStats t = {0};
+    int ret = -1;
 
-    uint32_t A_packed[(M * K + INT8_PER_WORD - 1) / INT8_PER_WORD] = {0};
-    uint32_t BT_packed[(K * N + INT8_PER_WORD - 1) / INT8_PER_WORD] = {0};
+    size_t a_elems = (size_t)M * K;
+    size_t b_elems = (size_t)K * N;
+    size_t c_elems = (size_t)M * N;
+    size_t a_words = (a_elems + INT8_PER_WORD - 1) / INT8_PER_WORD;
+    size_t b_words = (b_elems + INT8_PER_WORD - 1) / INT8_PER_WORD;
+
+    int8_t *A_ref = (int8_t *)malloc(a_elems * sizeof(int8_t));
+    int8_t *B_ref = (int8_t *)malloc(b_elems * sizeof(int8_t));
+    int32_t *C_hw = (int32_t *)malloc(c_elems * sizeof(int32_t));
+    int32_t *C_sw = (int32_t *)malloc(c_elems * sizeof(int32_t));
+    uint32_t *A_packed = (uint32_t *)calloc(a_words, sizeof(uint32_t));
+    uint32_t *BT_packed = (uint32_t *)calloc(b_words, sizeof(uint32_t));
+    if (!A_ref || !B_ref || !C_hw || !C_sw || !A_packed || !BT_packed) {
+        fprintf(log_fp, "[Error] INT8 malloc/calloc failed.\n");
+        printf("FAIL (malloc/calloc)\n");
+        goto cleanup;
+    }
 
     for (int i = 0; i < M; i++) {
         for (int j = 0; j < K; j++) {
-            A_ref[i][j] = (rand() % 256) - 128;
-            store_int8_to_word(A_packed, i * K + j, A_ref[i][j]);
+            int idx = i * K + j;
+            A_ref[idx] = (rand() % 256) - 128;
+            store_int8_to_word(A_packed, idx, A_ref[idx]);
         }
     }
     for (int i = 0; i < K; i++) {
         for (int j = 0; j < N; j++) {
-            B_ref[i][j] = (rand() % 256) - 128;
+            int idx = i * N + j;
+            B_ref[idx] = (rand() % 256) - 128;
             // Pack B^T in row-major order: BT[j][i] = B[i][j]
-            store_int8_to_word(BT_packed, j * K + i, B_ref[i][j]);
+            store_int8_to_word(BT_packed, j * K + i, B_ref[idx]);
         }
     }
 
     uint64_t sw_start = now_ns();
     for (int i = 0; i < M; i++) {
         for (int j = 0; j < N; j++) {
-            C_sw[i][j] = 0;
-            for (int k = 0; k < K; k++) C_sw[i][j] += A_ref[i][k] * B_ref[k][j];
+            int c_idx = i * N + j;
+            C_sw[c_idx] = 0;
+            for (int k = 0; k < K; k++) C_sw[c_idx] += A_ref[i * K + k] * B_ref[k * N + j];
         }
     }
     uint64_t sw_end = now_ns();
@@ -203,7 +220,7 @@ int test_mmult_mixed_int8() {
     uint64_t hw_start = now_ns();
     xmmult_mixed_execute(InstancePtr, (uintptr_t)A_packed, (uintptr_t)BT_packed, (uintptr_t)C_hw,
                          M, N, K, MODE_INT8,
-                         M * K, K * N, M * N * sizeof(int32_t));
+                         a_elems, b_elems, c_elems * sizeof(int32_t));
     uint64_t hw_end = now_ns();
     t.hw_ms = ns_to_ms(hw_end - hw_start);
 
@@ -215,39 +232,62 @@ int test_mmult_mixed_int8() {
 
     if (compare_matrices(C_sw, C_hw, M, N, DTYPE_INT32, 0) == 0) {
         printf("PASS\n");
-        return 0;
+        ret = 0;
     } else {
         printf("FAIL (See log)\n");
-        return -1;
     }
+cleanup:
+    free(A_ref);
+    free(B_ref);
+    free(C_hw);
+    free(C_sw);
+    free(A_packed);
+    free(BT_packed);
+    return ret;
 }
 
 int test_mmult_mixed_int4() {
     printf("Testing INT4 mode... ");
     fprintf(log_fp, "========== TEST INT4 START ==========\n");
 
-    int8_t A_ref[M][K], B_ref[K][N];
-    int32_t C_hw[M][N], C_sw[M][N];
     TimeStats t = {0};
+    int ret = -1;
     
     // 32-bit packing for int4: one word stores 8 int4 values.
     // A: row-major directly packed as A_packed[M][K/8].
     // B: transpose-first layout packed as BT_packed[N][K/8].
-    uint32_t A_packed[(M * K + INT4_PER_WORD - 1) / INT4_PER_WORD] = {0};
-    uint32_t BT_packed[(K * N + INT4_PER_WORD - 1) / INT4_PER_WORD] = {0};
+    size_t a_elems = (size_t)M * K;
+    size_t b_elems = (size_t)K * N;
+    size_t c_elems = (size_t)M * N;
+    size_t a_words = (a_elems + INT4_PER_WORD - 1) / INT4_PER_WORD;
+    size_t b_words = (b_elems + INT4_PER_WORD - 1) / INT4_PER_WORD;
+
+    int8_t *A_ref = (int8_t *)malloc(a_elems * sizeof(int8_t));
+    int8_t *B_ref = (int8_t *)malloc(b_elems * sizeof(int8_t));
+    int32_t *C_hw = (int32_t *)malloc(c_elems * sizeof(int32_t));
+    int32_t *C_sw = (int32_t *)malloc(c_elems * sizeof(int32_t));
+    uint32_t *A_packed = (uint32_t *)calloc(a_words, sizeof(uint32_t));
+    uint32_t *BT_packed = (uint32_t *)calloc(b_words, sizeof(uint32_t));
+    if (!A_ref || !B_ref || !C_hw || !C_sw || !A_packed || !BT_packed) {
+        fprintf(log_fp, "[Error] INT4 malloc/calloc failed.\n");
+        printf("FAIL (malloc/calloc)\n");
+        goto cleanup_int4;
+    }
 
     // Init Data and Pack
     for (int i = 0; i < M; i++) {
         for (int j = 0; j < K; j++) {
-            A_ref[i][j] = (rand() % 16) - 8;
-            store_int4_to_word(A_packed, i * K + j, A_ref[i][j]);
+            int idx = i * K + j;
+            A_ref[idx] = (rand() % 16) - 8;
+            store_int4_to_word(A_packed, idx, A_ref[idx]);
         }
     }
     for (int i = 0; i < K; i++) {
         for (int j = 0; j < N; j++) {
-            B_ref[i][j] = (rand() % 16) - 8;
+            int idx = i * N + j;
+            B_ref[idx] = (rand() % 16) - 8;
             // Pack B^T in row-major order: BT[j][i] = B[i][j]
-            store_int4_to_word(BT_packed, j * K + i, B_ref[i][j]);
+            store_int4_to_word(BT_packed, j * K + i, B_ref[idx]);
         }
     }
 
@@ -255,8 +295,9 @@ int test_mmult_mixed_int4() {
     uint64_t sw_start = now_ns();
     for (int i = 0; i < M; i++) {
         for (int j = 0; j < N; j++) {
-            C_sw[i][j] = 0;
-            for (int k = 0; k < K; k++) C_sw[i][j] += A_ref[i][k] * B_ref[k][j];
+            int c_idx = i * N + j;
+            C_sw[c_idx] = 0;
+            for (int k = 0; k < K; k++) C_sw[c_idx] += A_ref[i * K + k] * B_ref[k * N + j];
         }
     }
     uint64_t sw_end = now_ns();
@@ -266,7 +307,7 @@ int test_mmult_mixed_int4() {
     uint64_t hw_start = now_ns();
     xmmult_mixed_execute(InstancePtr, (uintptr_t)A_packed, (uintptr_t)BT_packed, (uintptr_t)C_hw, 
                          M, N, K, MODE_INT4,
-                         M * K / 2, K * N / 2, M * N * sizeof(int32_t));
+                         a_elems / 2, b_elems / 2, c_elems * sizeof(int32_t));
     uint64_t hw_end = now_ns();
     t.hw_ms = ns_to_ms(hw_end - hw_start);
 
@@ -279,46 +320,70 @@ int test_mmult_mixed_int4() {
 
     if (compare_matrices(C_sw, C_hw, M, N, DTYPE_INT32, 0) == 0) {
         printf("PASS\n");
-        return 0;
+        ret = 0;
     } else {
         printf("FAIL (See log)\n");
-        return -1;
     }
+cleanup_int4:
+    free(A_ref);
+    free(B_ref);
+    free(C_hw);
+    free(C_sw);
+    free(A_packed);
+    free(BT_packed);
+    return ret;
 }
 
 int test_mmult_mixed_fp16() {
     printf("Testing FP16 mode... ");
     fprintf(log_fp, "========== TEST FP16 START ==========\n");
 
-    half A_ref[M][K], B_ref[K][N];
-    float C_hw[M][N], C_sw[M][N];
     TimeStats t = {0};
+    int ret = -1;
 
-    uint32_t A_packed[(M * K + FP16_PER_WORD - 1) / FP16_PER_WORD] = {0};
-    uint32_t BT_packed[(K * N + FP16_PER_WORD - 1) / FP16_PER_WORD] = {0};
+    size_t a_elems = (size_t)M * K;
+    size_t b_elems = (size_t)K * N;
+    size_t c_elems = (size_t)M * N;
+    size_t a_words = (a_elems + FP16_PER_WORD - 1) / FP16_PER_WORD;
+    size_t b_words = (b_elems + FP16_PER_WORD - 1) / FP16_PER_WORD;
+
+    half *A_ref = (half *)malloc(a_elems * sizeof(half));
+    half *B_ref = (half *)malloc(b_elems * sizeof(half));
+    float *C_hw = (float *)malloc(c_elems * sizeof(float));
+    float *C_sw = (float *)malloc(c_elems * sizeof(float));
+    uint32_t *A_packed = (uint32_t *)calloc(a_words, sizeof(uint32_t));
+    uint32_t *BT_packed = (uint32_t *)calloc(b_words, sizeof(uint32_t));
+    if (!A_ref || !B_ref || !C_hw || !C_sw || !A_packed || !BT_packed) {
+        fprintf(log_fp, "[Error] FP16 malloc/calloc failed.\n");
+        printf("FAIL (malloc/calloc)\n");
+        goto cleanup_fp16;
+    }
 
     for (int i = 0; i < M; i++) {
         for (int j = 0; j < K; j++) {
+            int idx = i * K + j;
             float v = ((float)rand() / RAND_MAX) * 2.0f - 1.0f;
-            A_ref[i][j] = float_to_half(v);
-            store_half_to_word(A_packed, i * K + j, A_ref[i][j]);
+            A_ref[idx] = float_to_half(v);
+            store_half_to_word(A_packed, idx, A_ref[idx]);
         }
     }
     for (int i = 0; i < K; i++) {
         for (int j = 0; j < N; j++) {
+            int idx = i * N + j;
             float v = ((float)rand() / RAND_MAX) * 2.0f - 1.0f;
-            B_ref[i][j] = float_to_half(v);
+            B_ref[idx] = float_to_half(v);
             // Pack B^T in row-major order: BT[j][i] = B[i][j]
-            store_half_to_word(BT_packed, j * K + i, B_ref[i][j]);
+            store_half_to_word(BT_packed, j * K + i, B_ref[idx]);
         }
     }
 
     uint64_t sw_start = now_ns();
     for (int i = 0; i < M; i++) {
         for (int j = 0; j < N; j++) {
-            C_sw[i][j] = 0.0f;
+            int c_idx = i * N + j;
+            C_sw[c_idx] = 0.0f;
             for (int k = 0; k < K; k++) {
-                C_sw[i][j] += half_to_float(A_ref[i][k]) * half_to_float(B_ref[k][j]);
+                C_sw[c_idx] += half_to_float(A_ref[i * K + k]) * half_to_float(B_ref[k * N + j]);
             }
         }
     }
@@ -328,7 +393,7 @@ int test_mmult_mixed_fp16() {
     uint64_t hw_start = now_ns();
     xmmult_mixed_execute(InstancePtr, (uintptr_t)A_packed, (uintptr_t)BT_packed, (uintptr_t)C_hw,
                          M, N, K, MODE_FP16,
-                         M * K * sizeof(half), K * N * sizeof(half), M * N * sizeof(float));
+                         a_elems * sizeof(half), b_elems * sizeof(half), c_elems * sizeof(float));
     uint64_t hw_end = now_ns();
     t.hw_ms = ns_to_ms(hw_end - hw_start);
 
@@ -340,11 +405,18 @@ int test_mmult_mixed_fp16() {
 
     if (compare_matrices(C_sw, C_hw, M, N, DTYPE_FLOAT, 0.01f) == 0) {
         printf("PASS\n");
-        return 0;
+        ret = 0;
     } else {
         printf("FAIL (See log)\n");
-        return -1;
     }
+cleanup_fp16:
+    free(A_ref);
+    free(B_ref);
+    free(C_hw);
+    free(C_sw);
+    free(A_packed);
+    free(BT_packed);
+    return ret;
 }
 
 // int test_mmult_mixed_fp32() {
