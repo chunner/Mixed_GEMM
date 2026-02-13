@@ -393,6 +393,9 @@ acc_deploy:
     - run_bert
   script:
     - dmesg | grep -i -e DMAR -e IOMMU
+    - sudo apt update
+    - sudo apt install -y cmake
+
     # - cd acc/script
     - cd script
     - BD_index="210017937722A"
