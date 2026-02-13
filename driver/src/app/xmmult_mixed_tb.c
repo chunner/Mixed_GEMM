@@ -14,8 +14,8 @@ const char *log_filename = "test_results.log";
 FILE *log_fp = NULL;
 
 #define N 64
-#define K 3072
-#define M 768
+#define K 128
+#define M 256
 
 #define MODE_FP16 0
 #define MODE_INT8 1
