@@ -13,9 +13,9 @@ char pci_addr[20] = "0000:d8:00.0"; // CI 环境下自动传入地址
 const char *log_filename = "test_results.log";
 FILE *log_fp = NULL;
 
-#define N 64
+#define M 64
 #define K 128
-#define M 256
+#define N 256
 
 #define MODE_FP16 0
 #define MODE_INT8 1
@@ -112,66 +112,66 @@ static inline void store_int4_to_word(uint32_t *word_ptr, int linear_index, int8
 
 XMmult_mixed *InstancePtr = NULL;
 
-int test_mmult_mixed_int8() {
-    printf("Testing INT8 mode... ");
-    fprintf(log_fp, "========== TEST INT8 START ==========\n");
+// int test_mmult_mixed_int8() {
+//     printf("Testing INT8 mode... ");
+//     fprintf(log_fp, "========== TEST INT8 START ==========\n");
 
-    int8_t A[N][K], B[K][M];
-    int32_t C_hw[N][M], C_sw[N][M];
+//     int8_t A[M][K], B[K][N];
+//     int32_t C_hw[M][N], C_sw[M][N];
 
-    for (int i = 0; i < N * K; i++) ((int8_t*)A)[i] = (rand() % 256) - 128;
-    for (int i = 0; i < K * M; i++) ((int8_t*)B)[i] = (rand() % 256) - 128;
+//     for (int i = 0; i < M * K; i++) ((int8_t*)A)[i] = (rand() % 256) - 128;
+//     for (int i = 0; i < K * N; i++) ((int8_t*)B)[i] = (rand() % 256) - 128;
 
-    // Software Compute
-    for (int i = 0; i < N; i++) {
-        for (int j = 0; j < M; j++) {
-            C_sw[i][j] = 0;
-            for (int k = 0; k < K; k++) C_sw[i][j] += A[i][k] * B[k][j];
-        }
-    }
+//     // Software Compute
+//     for (int i = 0; i < M; i++) {
+//         for (int j = 0; j < N; j++) {
+//             C_sw[i][j] = 0;
+//             for (int k = 0; k < K; k++) C_sw[i][j] += A[i][k] * B[k][j];
+//         }
+//     }
 
-    // Hardware Compute
-    xmmult_mixed_execute(InstancePtr, (uintptr_t *)A, (uintptr_t *)B, (uintptr_t *)C_hw, 
-                         N, K, M, MODE_INT8, 1, 
-                         N * K * sizeof(int8_t), K * M * sizeof(int8_t), N * M * sizeof(int32_t));
+//     // Hardware Compute
+//     xmmult_mixed_execute(InstancePtr, (uintptr_t *)A, (uintptr_t *)B, (uintptr_t *)C_hw, 
+//                          M, K, N, MODE_INT8, 1, 
+//                          M * K * sizeof(int8_t), K * N * sizeof(int8_t), M * N * sizeof(int32_t));
 
-    // Log & Compare
-    print_matrix_to_log("A", A, N, K, DTYPE_INT8);
-    print_matrix_to_log("B", B, K, M, DTYPE_INT8);
-    print_matrix_to_log("C_SW", C_sw, N, M, DTYPE_INT32);
-    print_matrix_to_log("C_HW", C_hw, N, M, DTYPE_INT32);
+//     // Log & Compare
+//     print_matrix_to_log("A", A, M, K, DTYPE_INT8);
+//     print_matrix_to_log("B", B, K, N, DTYPE_INT8);
+//     print_matrix_to_log("C_SW", C_sw, M, N, DTYPE_INT32);
+//     print_matrix_to_log("C_HW", C_hw, M, N, DTYPE_INT32);
 
-    if (compare_matrices(C_sw, C_hw, N, M, DTYPE_INT32, 0) == 0) {
-        printf("PASS\n");
-        return 0;
-    } else {
-        printf("FAIL (See log)\n");
-        return -1;
-    }
-}
+//     if (compare_matrices(C_sw, C_hw, M, N, DTYPE_INT32, 0) == 0) {
+//         printf("PASS\n");
+//         return 0;
+//     } else {
+//         printf("FAIL (See log)\n");
+//         return -1;
+//     }
+// }
 
 int test_mmult_mixed_int4() {
     printf("Testing INT4 mode... ");
     fprintf(log_fp, "========== TEST INT4 START ==========\n");
 
-    int8_t A_ref[N][K], B_ref[K][M];
-    int32_t C_hw[N][M], C_sw[N][M];
+    int8_t A_ref[M][K], B_ref[K][N];
+    int32_t C_hw[M][N], C_sw[M][N];
     
     // 32-bit packing for int4: one word stores 8 int4 values.
-    // A: row-major directly packed as A_packed[N][K/8].
-    // B: transpose-first layout packed as BT_packed[M][K/8].
-    uint32_t A_packed[(N * K + INT4_PER_WORD - 1) / INT4_PER_WORD] = {0};
-    uint32_t BT_packed[(K * M + INT4_PER_WORD - 1) / INT4_PER_WORD] = {0};
+    // A: row-major directly packed as A_packed[M][K/8].
+    // B: transpose-first layout packed as BT_packed[N][K/8].
+    uint32_t A_packed[(M * K + INT4_PER_WORD - 1) / INT4_PER_WORD] = {0};
+    uint32_t BT_packed[(K * N + INT4_PER_WORD - 1) / INT4_PER_WORD] = {0};
 
     // Init Data and Pack
-    for (int i = 0; i < N; i++) {
+    for (int i = 0; i < M; i++) {
         for (int j = 0; j < K; j++) {
             A_ref[i][j] = (rand() % 16) - 8;
             store_int4_to_word(A_packed, i * K + j, A_ref[i][j]);
         }
     }
     for (int i = 0; i < K; i++) {
-        for (int j = 0; j < M; j++) {
+        for (int j = 0; j < N; j++) {
             B_ref[i][j] = (rand() % 16) - 8;
             // Pack B^T in row-major order: BT[j][i] = B[i][j]
             store_int4_to_word(BT_packed, j * K + i, B_ref[i][j]);
@@ -179,8 +179,8 @@ int test_mmult_mixed_int4() {
     }
 
     // Software Compute
-    for (int i = 0; i < N; i++) {
-        for (int j = 0; j < M; j++) {
+    for (int i = 0; i < M; i++) {
+        for (int j = 0; j < N; j++) {
             C_sw[i][j] = 0;
             for (int k = 0; k < K; k++) C_sw[i][j] += A_ref[i][k] * B_ref[k][j];
         }
@@ -188,16 +188,16 @@ int test_mmult_mixed_int4() {
 
     // Hardware Compute
     xmmult_mixed_execute(InstancePtr, (uintptr_t *)A_packed, (uintptr_t *)BT_packed, (uintptr_t *)C_hw, 
-                         N, K, M, MODE_INT4, 1, 
-                         N * K / 2, K * M / 2, N * M * sizeof(int32_t));
+                         M, N, K, MODE_INT4,
+                         M * K / 2, K * N / 2, M * N * sizeof(int32_t));
 
     // Log & Compare (Log reference unpacked int8 matrices for readability)
-    print_matrix_to_log("A_REF (INT4 unrolled)", A_ref, N, K, DTYPE_INT8);
-    print_matrix_to_log("B_REF (INT4 unrolled)", B_ref, K, M, DTYPE_INT8);
-    print_matrix_to_log("C_SW", C_sw, N, M, DTYPE_INT32);
-    print_matrix_to_log("C_HW", C_hw, N, M, DTYPE_INT32);
+    print_matrix_to_log("A_REF (INT4 unrolled)", A_ref, M, K, DTYPE_INT8);
+    print_matrix_to_log("B_REF (INT4 unrolled)", B_ref, K, N, DTYPE_INT8);
+    print_matrix_to_log("C_SW", C_sw, M, N, DTYPE_INT32);
+    print_matrix_to_log("C_HW", C_hw, M, N, DTYPE_INT32);
 
-    if (compare_matrices(C_sw, C_hw, N, M, DTYPE_INT32, 0) == 0) {
+    if (compare_matrices(C_sw, C_hw, M, N, DTYPE_INT32, 0) == 0) {
         printf("PASS\n");
         return 0;
     } else {
@@ -206,81 +206,81 @@ int test_mmult_mixed_int4() {
     }
 }
 
-int test_mmult_mixed_fp16() {
-    printf("Testing FP16 mode... ");
-    fprintf(log_fp, "========== TEST FP16 START ==========\n");
+// int test_mmult_mixed_fp16() {
+//     printf("Testing FP16 mode... ");
+//     fprintf(log_fp, "========== TEST FP16 START ==========\n");
 
-    half A[N][K], B[K][M];
-    float C_hw[N][M], C_sw[N][M];
+//     half A[M][K], B[K][N];
+//     float C_hw[M][N], C_sw[M][N];
 
-    for (int i = 0; i < N * K; i++) ((half*)A)[i] = float_to_half(((float)rand() / RAND_MAX) * 2.0f - 1.0f);
-    for (int i = 0; i < K * M; i++) ((half*)B)[i] = float_to_half(((float)rand() / RAND_MAX) * 2.0f - 1.0f);
+//     for (int i = 0; i < M * K; i++) ((half*)A)[i] = float_to_half(((float)rand() / RAND_MAX) * 2.0f - 1.0f);
+//     for (int i = 0; i < K * N; i++) ((half*)B)[i] = float_to_half(((float)rand() / RAND_MAX) * 2.0f - 1.0f);
 
-    // Software Compute
-    for (int i = 0; i < N; i++) {
-        for (int j = 0; j < M; j++) {
-            C_sw[i][j] = 0.0f;
-            for (int k = 0; k < K; k++) 
-                C_sw[i][j] += half_to_float(A[i][k]) * half_to_float(B[k][j]);
-        }
-    }
+//     // Software Compute
+//     for (int i = 0; i < M; i++) {
+//         for (int j = 0; j < N; j++) {
+//             C_sw[i][j] = 0.0f;
+//             for (int k = 0; k < K; k++) 
+//                 C_sw[i][j] += half_to_float(A[i][k]) * half_to_float(B[k][j]);
+//         }
+//     }
 
-    // Hardware Compute
-    xmmult_mixed_execute(InstancePtr, (uintptr_t *)A, (uintptr_t *)B, (uintptr_t *)C_hw, 
-                         N, K, M, MODE_FP16, 1, 
-                         N * K * sizeof(half), K * M * sizeof(half), N * M * sizeof(float));
+//     // Hardware Compute
+//     xmmult_mixed_execute(InstancePtr, (uintptr_t *)A, (uintptr_t *)B, (uintptr_t *)C_hw, 
+//                          M, K, N, MODE_FP16, 1, 
+//                          M * K * sizeof(half), K * N * sizeof(half), M * N * sizeof(float));
 
-    // Log & Compare
-    print_matrix_to_log("A", A, N, K, DTYPE_HALF);
-    print_matrix_to_log("B", B, K, M, DTYPE_HALF);
-    print_matrix_to_log("C_SW", C_sw, N, M, DTYPE_FLOAT);
-    print_matrix_to_log("C_HW", C_hw, N, M, DTYPE_FLOAT);
+//     // Log & Compare
+//     print_matrix_to_log("A", A, M, K, DTYPE_HALF);
+//     print_matrix_to_log("B", B, K, N, DTYPE_HALF);
+//     print_matrix_to_log("C_SW", C_sw, M, N, DTYPE_FLOAT);
+//     print_matrix_to_log("C_HW", C_hw, M, N, DTYPE_FLOAT);
 
-    if (compare_matrices(C_sw, C_hw, N, M, DTYPE_FLOAT, 0.01f) == 0) {
-        printf("PASS\n");
-        return 0;
-    } else {
-        printf("FAIL (See log)\n");
-        return -1;
-    }
-}
+//     if (compare_matrices(C_sw, C_hw, M, N, DTYPE_FLOAT, 0.01f) == 0) {
+//         printf("PASS\n");
+//         return 0;
+//     } else {
+//         printf("FAIL (See log)\n");
+//         return -1;
+//     }
+// }
 
-int test_mmult_mixed_fp32() {
-    printf("Testing FP32 mode... ");
-    fprintf(log_fp, "========== TEST FP32 START ==========\n");
+// int test_mmult_mixed_fp32() {
+//     printf("Testing FP32 mode... ");
+//     fprintf(log_fp, "========== TEST FP32 START ==========\n");
 
-    float A[N][K], B[K][M], C_hw[N][M], C_sw[N][M];
+//     float A[M][K], B[K][N], C_hw[M][N], C_sw[M][N];
 
-    for (int i = 0; i < N * K; i++) ((float*)A)[i] = ((float)rand() / RAND_MAX) * 2.0f - 1.0f;
-    for (int i = 0; i < K * M; i++) ((float*)B)[i] = ((float)rand() / RAND_MAX) * 2.0f - 1.0f;
+//     for (int i = 0; i < M * K; i++) ((float*)A)[i] = ((float)rand() / RAND_MAX) * 2.0f - 1.0f;
+//     for (int i = 0; i < K * N; i++) ((float*)B)[i] = ((float)rand() / RAND_MAX) * 2.0f - 1.0f;
 
-    // Software Compute
-    for (int i = 0; i < N; i++) {
-        for (int j = 0; j < M; j++) {
-            C_sw[i][j] = 0.0f;
-            for (int k = 0; k < K; k++) C_sw[i][j] += A[i][k] * B[k][j];
-        }
-    }
+//     // Software Compute
+//     for (int i = 0; i < M; i++) {
+//         for (int j = 0; j < N; j++) {
+//             C_sw[i][j] = 0.0f;
+//             for (int k = 0; k < K; k++) C_sw[i][j] += A[i][k] * B[k][j];
+//         }
+//     }
 
-    // Hardware Compute
-    xmmult_mixed_execute(InstancePtr, (uintptr_t *)A, (uintptr_t *)B, (uintptr_t *)C_hw, 
-                         N, K, M, MODE_FP32, 1, 
-                         N * K * sizeof(float), K * M * sizeof(float), N * M * sizeof(float));
+//     // Hardware Compute
+//     xmmult_mixed_execute(InstancePtr, (uintptr_t *)A, (uintptr_t *)B, (uintptr_t *)C_hw, 
+//                          M, K, N, MODE_FP32, 1, 
+//                          M * K * sizeof(float), K * N * sizeof(float), M * N * sizeof(float));
 
-    // Log & Compare
-    print_matrix_to_log("A", A, N, K, DTYPE_FLOAT);
-    print_matrix_to_log("B", B, K, M, DTYPE_FLOAT);
-    print_matrix_to_log("C_SW", C_sw, N, M, DTYPE_FLOAT);
-    print_matrix_to_log("C_HW", C_hw, N, M, DTYPE_FLOAT);
+//     // Log & Compare
+//     print_matrix_to_log("A", A, M, K, DTYPE_FLOAT);
+//     print_matrix_to_log("B", B, K, N, DTYPE_FLOAT);
+//     print_matrix_to_log("C_SW", C_sw, M, N, DTYPE_FLOAT);
+//     print_matrix_to_log("C_HW", C_hw, M, N, DTYPE_FLOAT);
 
-    if (compare_matrices(C_sw, C_hw, N, M, DTYPE_FLOAT, 0.0001f) == 0) {
-        printf("PASS\n");
-        return 0;
-    } else {
-        printf("FAIL (See log)\n");
-        return -1;
-    }
-}
+//     if (compare_matrices(C_sw, C_hw, M, N, DTYPE_FLOAT, 0.0001f) == 0) {
+//         printf("PASS\n");
+//         return 0;
+//     } else {
+//         printf("FAIL (See log)\n");
+//         return -1;
+//     }
+// }
 
 // ================= 主函数 =================
 

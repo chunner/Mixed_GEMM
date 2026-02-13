@@ -201,22 +201,22 @@ u32 XMmult_mixed_Get_mode(XMmult_mixed *InstancePtr) {
     return Data;
 }
 
-void XMmult_mixed_Set_update_A(XMmult_mixed *InstancePtr, u32 Data) {
-    Xil_AssertVoid(InstancePtr != NULL);
-    Xil_AssertVoid(InstancePtr->IsReady == XIL_COMPONENT_IS_READY);
+// void XMmult_mixed_Set_update_A(XMmult_mixed *InstancePtr, u32 Data) {
+//     Xil_AssertVoid(InstancePtr != NULL);
+//     Xil_AssertVoid(InstancePtr->IsReady == XIL_COMPONENT_IS_READY);
 
-    XMmult_mixed_WriteReg(InstancePtr->Control_BaseAddress, XMMULT_MIXED_CONTROL_ADDR_UPDATE_A_DATA, Data);
-}
+//     XMmult_mixed_WriteReg(InstancePtr->Control_BaseAddress, XMMULT_MIXED_CONTROL_ADDR_UPDATE_A_DATA, Data);
+// }
 
-u32 XMmult_mixed_Get_update_A(XMmult_mixed *InstancePtr) {
-    u32 Data;
+// u32 XMmult_mixed_Get_update_A(XMmult_mixed *InstancePtr) {
+//     u32 Data;
 
-    Xil_AssertNonvoid(InstancePtr != NULL);
-    Xil_AssertNonvoid(InstancePtr->IsReady == XIL_COMPONENT_IS_READY);
+//     Xil_AssertNonvoid(InstancePtr != NULL);
+//     Xil_AssertNonvoid(InstancePtr->IsReady == XIL_COMPONENT_IS_READY);
 
-    Data = XMmult_mixed_ReadReg(InstancePtr->Control_BaseAddress, XMMULT_MIXED_CONTROL_ADDR_UPDATE_A_DATA);
-    return Data;
-}
+//     Data = XMmult_mixed_ReadReg(InstancePtr->Control_BaseAddress, XMMULT_MIXED_CONTROL_ADDR_UPDATE_A_DATA);
+//     return Data;
+// }
 
 void XMmult_mixed_InterruptGlobalEnable(XMmult_mixed *InstancePtr) {
     Xil_AssertVoid(InstancePtr != NULL);
