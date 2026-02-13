@@ -409,7 +409,7 @@ acc_deploy:
     # - PCI_ADDR=0000:$device_address python3 Quant_distilBERT.py
     # # - PCI_ADDR=0000:$device_address python3 matmul.py
     - cd ../driver
-    - bash setup_hugetlbfs.sh
+    - bash setup-hugetlbfs.sh
     - mkdir -p build
     - cd build
     - cmake ..
