@@ -383,7 +383,7 @@ mmult_reuse_hw:
       - hw_version
       - $CI_PROJECT_DIR/hw/pcie_mmult_wrapper.bit
       # - $CI_PROJECT_DIR/hw/pcie_mmult_wrapper.ltx
-      - $CI_PROJECT_DIR/hw/mmult/MatMul_SA/solution1/syn/report/mmult_accel_csynth.rpt
+      # - $CI_PROJECT_DIR/hw/mmult/MatMul_SA/solution1/syn/report/mmult_accel_csynth.rpt
   dependencies:
     - mmult_bit_gen
 
@@ -399,7 +399,7 @@ acc_deploy:
     - device_address=$(lspci | grep "Xilinx" | awk '{print $1}')
     - echo $device_address
     - sh mask-pcie-error.sh 0000:$device_address
-    - sh program_fpga.sh deploy_bitstream.tcl $CI_PROJECT_DIR/acc/pcie_mmult_wrapper.bit $BD_index
+    - sh program_fpga.sh deploy_bitstream.tcl $CI_PROJECT_DIR/hw/pcie_mmult_wrapper.bit $BD_index
     - sh rescan-pci.sh $device_address
     # - cd ../cdma/src
     # - python3 setup.py build_ext --inplace
