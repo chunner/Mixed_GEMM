@@ -14,7 +14,7 @@ const char *log_filename = "test_results.log";
 FILE *log_fp = NULL;
 
 #define M 64
-#define K 128
+#define K 256
 #define N 256
 
 #define MODE_FP16 0
@@ -131,8 +131,8 @@ XMmult_mixed *InstancePtr = NULL;
 //     }
 
 //     // Hardware Compute
-//     xmmult_mixed_execute(InstancePtr, (uintptr_t *)A, (uintptr_t *)B, (uintptr_t *)C_hw, 
-//                          M, K, N, MODE_INT8, 1, 
+//     xmmult_mixed_execute(InstancePtr, (uintptr_t *)A, (uintptr_t *)B, (uintptr_t *)C_hw,
+//                          M, N, K, MODE_INT8,
 //                          M * K * sizeof(int8_t), K * N * sizeof(int8_t), M * N * sizeof(int32_t));
 
 //     // Log & Compare
@@ -226,8 +226,8 @@ int test_mmult_mixed_int4() {
 //     }
 
 //     // Hardware Compute
-//     xmmult_mixed_execute(InstancePtr, (uintptr_t *)A, (uintptr_t *)B, (uintptr_t *)C_hw, 
-//                          M, K, N, MODE_FP16, 1, 
+//     xmmult_mixed_execute(InstancePtr, (uintptr_t *)A, (uintptr_t *)B, (uintptr_t *)C_hw,
+//                          M, N, K, MODE_FP16,
 //                          M * K * sizeof(half), K * N * sizeof(half), M * N * sizeof(float));
 
 //     // Log & Compare
@@ -263,8 +263,8 @@ int test_mmult_mixed_int4() {
 //     }
 
 //     // Hardware Compute
-//     xmmult_mixed_execute(InstancePtr, (uintptr_t *)A, (uintptr_t *)B, (uintptr_t *)C_hw, 
-//                          M, K, N, MODE_FP32, 1, 
+//     xmmult_mixed_execute(InstancePtr, (uintptr_t *)A, (uintptr_t *)B, (uintptr_t *)C_hw,
+//                          M, N, K, MODE_FP32,
 //                          M * K * sizeof(float), K * N * sizeof(float), M * N * sizeof(float));
 
 //     // Log & Compare
