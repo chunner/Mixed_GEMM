@@ -387,28 +387,36 @@ mmult_reuse_hw:
   dependencies:
     - mmult_bit_gen
 
-# acc_deploy:
-#   stage: fpga_run
-#   tags:
-#     - run_bert
-#   script:
-#     - dmesg | grep -i -e DMAR -e IOMMU
-#     - cd acc/script
-#     - BD_index="210017937722A"
-#     - device_address=$(lspci | grep "Xilinx" | awk '{print $1}')
-#     - echo $device_address
-#     - sh mask-pcie-error.sh 0000:$device_address
-#     - sh program_fpga.sh deploy_bitstream.tcl $CI_PROJECT_DIR/acc/pcie_mmult_wrapper.bit $BD_index
-#     - sh rescan-pci.sh $device_address
-#     - cd ../cdma/src
-#     - python3 setup.py build_ext --inplace
-#     - cp *.so ./app/
-#     - cd ./app
-#     - bash ../../setup-hugetlbfs.sh
-#     - PCI_ADDR=0000:$device_address python3 Quant_distilBERT.py
-#     # - PCI_ADDR=0000:$device_address python3 matmul.py
+acc_deploy:
+  stage: fpga_run
+  tags:
+    - run_bert
+  script:
+    - dmesg | grep -i -e DMAR -e IOMMU
+    # - cd acc/script
+    - cd scripts
+    - BD_index="210017937722A"
+    - device_address=$(lspci | grep "Xilinx" | awk '{print $1}')
+    - echo $device_address
+    - sh mask-pcie-error.sh 0000:$device_address
+    - sh program_fpga.sh deploy_bitstream.tcl $CI_PROJECT_DIR/acc/pcie_mmult_wrapper.bit $BD_index
+    - sh rescan-pci.sh $device_address
+    # - cd ../cdma/src
+    # - python3 setup.py build_ext --inplace
+    # - cp *.so ./app/
+    # - cd ./app
+    # - bash ../../setup-hugetlbfs.sh
+    # - PCI_ADDR=0000:$device_address python3 Quant_distilBERT.py
+    # # - PCI_ADDR=0000:$device_address python3 matmul.py
+    - cd ../driver
+    - bash setup_hugetlbfs.sh
+    - mkdir -p build
+    - cd build
+    - cmake ..
+    - make
+    - PCI_ADDR=0000:$device_address ./xmmult_mixed_tb
 
-#   dependencies:
-#     - mmult_reuse_hw
-#   rules:
-#     - if: '$TARGET_DESIGN == "run_bert"'
+  dependencies:
+    - mmult_reuse_hw
+  rules:
+    - if: '$TARGET_DESIGN == "run_bert"'

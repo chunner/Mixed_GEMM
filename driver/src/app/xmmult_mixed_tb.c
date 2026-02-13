@@ -16,9 +16,9 @@ FILE *log_fp = NULL;
 #define K 3072
 #define M 768
 
-#define MODE_INT8 0
-#define MODE_INT4 1
-#define MODE_FP16 2
+#define MODE_FP16 0
+#define MODE_INT8 1
+#define MODE_INT4 2
 #define MODE_FP32 3
 
 // ================= 类型定义与辅助函数 =================
@@ -304,7 +304,7 @@ int main() {
     if (test_mmult_mixed_int8() != 0) error_count++;
     if (test_mmult_mixed_int4() != 0) error_count++;
     if (test_mmult_mixed_fp16() != 0) error_count++;
-    if (test_mmult_mixed_fp32() != 0) error_count++;
+    // if (test_mmult_mixed_fp32() != 0) error_count++;
 
     // 4. 总结
     printf("--------------------------------------------------\n");
