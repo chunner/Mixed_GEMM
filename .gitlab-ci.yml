@@ -394,7 +394,7 @@ acc_deploy:
   script:
     - dmesg | grep -i -e DMAR -e IOMMU
     # - cd acc/script
-    - cd scripts
+    - cd script
     - BD_index="210017937722A"
     - device_address=$(lspci | grep "Xilinx" | awk '{print $1}')
     - echo $device_address
