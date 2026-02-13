@@ -417,7 +417,7 @@ acc_deploy:
     - cd build
     - cmake ..
     - make
-    - PCI_ADDR=0000:$device_address ./xmmult_mixed_tb
+    - ./xmmult_mixed_tb 0000:$device_address
 
   dependencies:
     - mmult_reuse_hw
