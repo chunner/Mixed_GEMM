@@ -17,9 +17,9 @@
 
 typedef __uint128_t MEM_TYPE;
 
-#define MAX_N 64
-#define MAX_K 3072
-#define MAX_M 3072
+// #define MAX_N 64
+// #define MAX_K 3072
+// #define MAX_M 3072
 #define MAX_A 64 * 3072 * 4 // 768 KB
 #define MAX_B 3072 * 3072 * 4 // 9 MB
 #define MAX_C 64 * 3072 * 4 // 768 KB
@@ -66,9 +66,9 @@ XMmult_mixed *xmmult_mixed_device_init(const char *pci_addr) {
     return InstancePtr;
 }
 int xmmult_mixed_execute(XMmult_mixed *InstancePtr, const uintptr_t A, const uintptr_t B, const uintptr_t C,
-    const int N, const int K, const int M, const int mode, const int updateA,
+    const int M, const int N, const int K, const int mode,
     const size_t A_size, const size_t B_size, const size_t C_size) {
-    info("xmmult_mixed_execute called with N=%d, K=%d, M=%d, mode=%d, updateA=%d", N, K, M, mode, updateA);
+    info("xmmult_mixed_execute called with M=%d, N=%d, K=%d, mode=%d", M, N, K, mode);
     // Copy data to device memory
     memcpy((void *) InstancePtr->dma_A.virt, (void *) A, A_size);
     memcpy((void *) InstancePtr->dma_B.virt, (void *) B, B_size);
@@ -79,11 +79,11 @@ int xmmult_mixed_execute(XMmult_mixed *InstancePtr, const uintptr_t A, const uin
     XMmult_mixed_Set_A_mem(InstancePtr, InstancePtr->dma_A.phy);
     XMmult_mixed_Set_B_mem(InstancePtr, InstancePtr->dma_B.phy);
     XMmult_mixed_Set_C_mem(InstancePtr, InstancePtr->dma_C.phy);
+    XMmult_mixed_Set_M(InstancePtr, M);
     XMmult_mixed_Set_N(InstancePtr, N);
     XMmult_mixed_Set_K(InstancePtr, K);
-    XMmult_mixed_Set_M(InstancePtr, M);
     XMmult_mixed_Set_mode(InstancePtr, mode);
-    XMmult_mixed_Set_update_A(InstancePtr, updateA);
+    // XMmult_mixed_Set_update_A(InstancePtr, updateA);
     _mm_mfence();
     // 3. Start the accelerator
     XMmult_mixed_Start(InstancePtr);

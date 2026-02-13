@@ -25,56 +25,51 @@
 //        bit 0 - ap_done (Read/TOW)
 //        bit 1 - ap_ready (Read/TOW)
 //        others - reserved
-// 0x10 : Data signal of A_mem
-//        bit 31~0 - A_mem[31:0] (Read/Write)
-// 0x14 : Data signal of A_mem
-//        bit 31~0 - A_mem[63:32] (Read/Write)
+// 0x10 : Data signal of in_A
+//        bit 31~0 - in_A[31:0] (Read/Write)
+// 0x14 : Data signal of in_A
+//        bit 31~0 - in_A[63:32] (Read/Write)
 // 0x18 : reserved
-// 0x1c : Data signal of B_mem
-//        bit 31~0 - B_mem[31:0] (Read/Write)
-// 0x20 : Data signal of B_mem
-//        bit 31~0 - B_mem[63:32] (Read/Write)
+// 0x1c : Data signal of in_B
+//        bit 31~0 - in_B[31:0] (Read/Write)
+// 0x20 : Data signal of in_B
+//        bit 31~0 - in_B[63:32] (Read/Write)
 // 0x24 : reserved
-// 0x28 : Data signal of C_mem
-//        bit 31~0 - C_mem[31:0] (Read/Write)
-// 0x2c : Data signal of C_mem
-//        bit 31~0 - C_mem[63:32] (Read/Write)
+// 0x28 : Data signal of out_C
+//        bit 31~0 - out_C[31:0] (Read/Write)
+// 0x2c : Data signal of out_C
+//        bit 31~0 - out_C[63:32] (Read/Write)
 // 0x30 : reserved
-// 0x34 : Data signal of N
-//        bit 31~0 - N[31:0] (Read/Write)
-// 0x38 : reserved
-// 0x3c : Data signal of K
-//        bit 31~0 - K[31:0] (Read/Write)
-// 0x40 : reserved
-// 0x44 : Data signal of M
+// 0x34 : Data signal of M
 //        bit 31~0 - M[31:0] (Read/Write)
+// 0x38 : reserved
+// 0x3c : Data signal of N
+//        bit 31~0 - N[31:0] (Read/Write)
+// 0x40 : reserved
+// 0x44 : Data signal of K
+//        bit 31~0 - K[31:0] (Read/Write)
 // 0x48 : reserved
 // 0x4c : Data signal of mode
 //        bit 31~0 - mode[31:0] (Read/Write)
 // 0x50 : reserved
-// 0x54 : Data signal of update_A
-//        bit 31~0 - update_A[31:0] (Read/Write)
-// 0x58 : reserved
 // (SC = Self Clear, COR = Clear on Read, TOW = Toggle on Write, COH = Clear on Handshake)
 
-#define XMMULT_MIXED_CONTROL_ADDR_AP_CTRL       0x00
-#define XMMULT_MIXED_CONTROL_ADDR_GIE           0x04
-#define XMMULT_MIXED_CONTROL_ADDR_IER           0x08
-#define XMMULT_MIXED_CONTROL_ADDR_ISR           0x0c
-#define XMMULT_MIXED_CONTROL_ADDR_A_MEM_DATA    0x10
-#define XMMULT_MIXED_CONTROL_BITS_A_MEM_DATA    64
-#define XMMULT_MIXED_CONTROL_ADDR_B_MEM_DATA    0x1c
-#define XMMULT_MIXED_CONTROL_BITS_B_MEM_DATA    64
-#define XMMULT_MIXED_CONTROL_ADDR_C_MEM_DATA    0x28
-#define XMMULT_MIXED_CONTROL_BITS_C_MEM_DATA    64
-#define XMMULT_MIXED_CONTROL_ADDR_N_DATA        0x34
-#define XMMULT_MIXED_CONTROL_BITS_N_DATA        32
-#define XMMULT_MIXED_CONTROL_ADDR_K_DATA        0x3c
-#define XMMULT_MIXED_CONTROL_BITS_K_DATA        32
-#define XMMULT_MIXED_CONTROL_ADDR_M_DATA        0x44
-#define XMMULT_MIXED_CONTROL_BITS_M_DATA        32
-#define XMMULT_MIXED_CONTROL_ADDR_MODE_DATA     0x4c
-#define XMMULT_MIXED_CONTROL_BITS_MODE_DATA     32
-#define XMMULT_MIXED_CONTROL_ADDR_UPDATE_A_DATA 0x54
-#define XMMULT_MIXED_CONTROL_BITS_UPDATE_A_DATA 32
+#define XMMULT_FAST_MIXED_CONTROL_ADDR_AP_CTRL    0x00
+#define XMMULT_FAST_MIXED_CONTROL_ADDR_GIE        0x04
+#define XMMULT_FAST_MIXED_CONTROL_ADDR_IER        0x08
+#define XMMULT_FAST_MIXED_CONTROL_ADDR_ISR        0x0c
+#define XMMULT_FAST_MIXED_CONTROL_ADDR_IN_A_DATA  0x10
+#define XMMULT_FAST_MIXED_CONTROL_BITS_IN_A_DATA  64
+#define XMMULT_FAST_MIXED_CONTROL_ADDR_IN_B_DATA  0x1c
+#define XMMULT_FAST_MIXED_CONTROL_BITS_IN_B_DATA  64
+#define XMMULT_FAST_MIXED_CONTROL_ADDR_OUT_C_DATA 0x28
+#define XMMULT_FAST_MIXED_CONTROL_BITS_OUT_C_DATA 64
+#define XMMULT_FAST_MIXED_CONTROL_ADDR_M_DATA     0x34
+#define XMMULT_FAST_MIXED_CONTROL_BITS_M_DATA     32
+#define XMMULT_FAST_MIXED_CONTROL_ADDR_N_DATA     0x3c
+#define XMMULT_FAST_MIXED_CONTROL_BITS_N_DATA     32
+#define XMMULT_FAST_MIXED_CONTROL_ADDR_K_DATA     0x44
+#define XMMULT_FAST_MIXED_CONTROL_BITS_K_DATA     32
+#define XMMULT_FAST_MIXED_CONTROL_ADDR_MODE_DATA  0x4c
+#define XMMULT_FAST_MIXED_CONTROL_BITS_MODE_DATA  32
 
