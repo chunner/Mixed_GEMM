@@ -10,6 +10,41 @@ MODE_INT8 = 1
 MODE_INT4 = 2
 
 
+def execute_mixed(accel, a_ptr, b_ptr, c_ptr, m, n, k, mode, a_size, b_size, c_size):
+    # Compatible with both bindings:
+    # 1) with updateA:  (..., mode, updateA, A_size, B_size, C_size)
+    # 2) without updateA: (..., mode, A_size, B_size, C_size)
+    try:
+        return accel_ip.xmmult_mixed_execute(
+            accel,
+            a_ptr,
+            b_ptr,
+            c_ptr,
+            m,
+            n,
+            k,
+            mode,
+            1,
+            a_size,
+            b_size,
+            c_size,
+        )
+    except TypeError:
+        return accel_ip.xmmult_mixed_execute(
+            accel,
+            a_ptr,
+            b_ptr,
+            c_ptr,
+            m,
+            n,
+            k,
+            mode,
+            a_size,
+            b_size,
+            c_size,
+        )
+
+
 def pack_int8_a(a_int8: np.ndarray) -> np.ndarray:
     m, k = a_int8.shape
     out = np.zeros((m * k + 3) // 4, dtype=np.uint32)
@@ -115,7 +150,7 @@ def run_int8(accel, m: int, n: int, k: int):
     c_hw = np.zeros((m, n), dtype=np.int32, order="C")
 
     t0 = time.perf_counter()
-    accel_ip.xmmult_mixed_execute(
+    execute_mixed(
         accel,
         a_packed.ctypes.data,
         bt_packed.ctypes.data,
@@ -124,7 +159,6 @@ def run_int8(accel, m: int, n: int, k: int):
         n,
         k,
         MODE_INT8,
-        1,
         a_packed.nbytes,
         bt_packed.nbytes,
         c_hw.nbytes,
@@ -148,7 +182,7 @@ def run_int4(accel, m: int, n: int, k: int):
     c_hw = np.zeros((m, n), dtype=np.int32, order="C")
 
     t0 = time.perf_counter()
-    accel_ip.xmmult_mixed_execute(
+    execute_mixed(
         accel,
         a_packed.ctypes.data,
         bt_packed.ctypes.data,
@@ -157,7 +191,6 @@ def run_int4(accel, m: int, n: int, k: int):
         n,
         k,
         MODE_INT4,
-        1,
         a_packed.nbytes,
         bt_packed.nbytes,
         c_hw.nbytes,
@@ -181,7 +214,7 @@ def run_fp16(accel, m: int, n: int, k: int):
     c_hw = np.zeros((m, n), dtype=np.float32, order="C")
 
     t0 = time.perf_counter()
-    accel_ip.xmmult_mixed_execute(
+    execute_mixed(
         accel,
         a_packed.ctypes.data,
         bt_packed.ctypes.data,
@@ -190,7 +223,6 @@ def run_fp16(accel, m: int, n: int, k: int):
         n,
         k,
         MODE_FP16,
-        1,
         a_packed.nbytes,
         bt_packed.nbytes,
         c_hw.nbytes,
@@ -257,4 +289,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
