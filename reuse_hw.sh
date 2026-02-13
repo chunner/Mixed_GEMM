@@ -29,7 +29,7 @@ HW_VERSION=`cat hw_version`
 echo Reused hardware version: $HW_VERSION
 
 git fetch origin $HW_VERSION
-if ! git diff --exit-code $HW_VERSION acc/mmult lab_env.yml ; then
+if ! git diff --exit-code $HW_VERSION hw lab_env.yml ; then
 	echo Hardware build dependencies changed. Please update hardware source code to rerun bitstream generation.
 	exit 1
 fi
