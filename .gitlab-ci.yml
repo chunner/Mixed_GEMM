@@ -418,6 +418,10 @@ acc_deploy:
     - cmake ..
     - make
     - ./xmmult_mixed_tb 0000:$device_address
+    - cd ../src
+    - bash build_pylib.sh
+    - cd app
+    - python3 matmul.py --pci 0000:d8:00.0 --m 64 --n 768 --k 768 --mode all
 
   dependencies:
     - mmult_reuse_hw

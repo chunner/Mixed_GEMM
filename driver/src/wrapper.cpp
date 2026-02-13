@@ -9,7 +9,7 @@ extern "C" {
         int N, int K, int M, int updateA, float dsize_in, float dsize_out, uint64_t device_offset);
     XMmult_mixed *xmmult_mixed_device_init(const char *pci_addr);
     int xmmult_mixed_execute(XMmult_mixed *InstancePtr, const uintptr_t A, const uintptr_t B, uintptr_t C,
-        const int N, const int K, const int M, const int mode, const int updateA,
+        const int M, const int N, const int K, const int mode,
         const size_t A_size, const size_t B_size, const size_t C_size);
 }
 

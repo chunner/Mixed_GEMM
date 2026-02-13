@@ -1,64 +1,260 @@
+import argparse
+import time
+
 import numpy as np
 import accel_ip
-import os
-
-pci_addr = "0000:00:04.0"
-
-N, K, M = 6, 8, 10
-A = np.random.randint(-10, 10, size=(N, K)).astype(np.int8, order='C')
-B = np.random.randint(-10, 10, size=(K, M)).astype(np.int8, order='C')
-
-print("Mat A：")
-print(A)
-print("\nMat B：")
-print(B)
-
-C1=np.dot(A.astype(np.int32),B.astype(np.int32))
-print("\nMat C (by numpy):")
-print(C1)
 
 
+MODE_FP16 = 0
+MODE_INT8 = 1
+MODE_INT4 = 2
 
-accel = accel_ip.xmmult_accel_device_init(pci_addr, 1, 4)
-C2= np.zeros((A.shape[0], B.shape[1]), dtype=np.int32, order='C')
-accel_ip.xmmult_accel_execute(
-    accel, 
-    A.ctypes.data, 
-    B.ctypes.data, 
-    C2.ctypes.data,
-    A.shape[0], 
-    A.shape[1], 
-    B.shape[1], 
-    1,
-    1, # dsize_in = 1 byte
-    4, # dsize_out = 4 bytes
-    0x1000 # device_offset : 0x1000 for mmult_int8
+
+def pack_int8_a(a_int8: np.ndarray) -> np.ndarray:
+    m, k = a_int8.shape
+    out = np.zeros((m * k + 3) // 4, dtype=np.uint32)
+    idx = 0
+    for i in range(m):
+        for kw in range(k // 4):
+            word = 0
+            base = kw * 4
+            for p in range(4):
+                v = int(a_int8[i, base + p]) & 0xFF
+                word |= v << (8 * p)
+            out[idx] = np.uint32(word)
+            idx += 1
+    return out
+
+
+def pack_int8_bt(b_int8: np.ndarray) -> np.ndarray:
+    k, n = b_int8.shape
+    out = np.zeros((k * n + 3) // 4, dtype=np.uint32)
+    idx = 0
+    for j in range(n):
+        for kw in range(k // 4):
+            word = 0
+            base = kw * 4
+            for p in range(4):
+                v = int(b_int8[base + p, j]) & 0xFF
+                word |= v << (8 * p)
+            out[idx] = np.uint32(word)
+            idx += 1
+    return out
+
+
+def pack_int4_a(a_int4: np.ndarray) -> np.ndarray:
+    m, k = a_int4.shape
+    out = np.zeros((m * k + 7) // 8, dtype=np.uint32)
+    idx = 0
+    for i in range(m):
+        for kw in range(k // 8):
+            word = 0
+            base = kw * 8
+            for p in range(8):
+                v = int(a_int4[i, base + p]) & 0xF
+                word |= v << (4 * p)
+            out[idx] = np.uint32(word)
+            idx += 1
+    return out
+
+
+def pack_int4_bt(b_int4: np.ndarray) -> np.ndarray:
+    k, n = b_int4.shape
+    out = np.zeros((k * n + 7) // 8, dtype=np.uint32)
+    idx = 0
+    for j in range(n):
+        for kw in range(k // 8):
+            word = 0
+            base = kw * 8
+            for p in range(8):
+                v = int(b_int4[base + p, j]) & 0xF
+                word |= v << (4 * p)
+            out[idx] = np.uint32(word)
+            idx += 1
+    return out
+
+
+def pack_fp16_a(a_fp16: np.ndarray) -> np.ndarray:
+    m, k = a_fp16.shape
+    out = np.zeros((m * k + 1) // 2, dtype=np.uint32)
+    bits = a_fp16.view(np.uint16)
+    idx = 0
+    for i in range(m):
+        for kw in range(k // 2):
+            lo = int(bits[i, kw * 2])
+            hi = int(bits[i, kw * 2 + 1])
+            out[idx] = np.uint32(lo | (hi << 16))
+            idx += 1
+    return out
+
+
+def pack_fp16_bt(b_fp16: np.ndarray) -> np.ndarray:
+    k, n = b_fp16.shape
+    out = np.zeros((k * n + 1) // 2, dtype=np.uint32)
+    bits = b_fp16.view(np.uint16)
+    idx = 0
+    for j in range(n):
+        for kw in range(k // 2):
+            lo = int(bits[kw * 2, j])
+            hi = int(bits[kw * 2 + 1, j])
+            out[idx] = np.uint32(lo | (hi << 16))
+            idx += 1
+    return out
+
+
+def run_int8(accel, m: int, n: int, k: int):
+    a = np.random.randint(-128, 128, size=(m, k), dtype=np.int16).astype(np.int8)
+    b = np.random.randint(-128, 128, size=(k, n), dtype=np.int16).astype(np.int8)
+
+    t0 = time.perf_counter()
+    c_sw = a.astype(np.int32) @ b.astype(np.int32)
+    sw_ms = (time.perf_counter() - t0) * 1000.0
+
+    a_packed = pack_int8_a(a)
+    bt_packed = pack_int8_bt(b)
+    c_hw = np.zeros((m, n), dtype=np.int32, order="C")
+
+    t0 = time.perf_counter()
+    accel_ip.xmmult_mixed_execute(
+        accel,
+        a_packed.ctypes.data,
+        bt_packed.ctypes.data,
+        c_hw.ctypes.data,
+        m,
+        n,
+        k,
+        MODE_INT8,
+        1,
+        a_packed.nbytes,
+        bt_packed.nbytes,
+        c_hw.nbytes,
     )
-print("\nMat C (by accel_ip):")
-print(C2)
+    hw_ms = (time.perf_counter() - t0) * 1000.0
 
-# import os
-# import struct
-
-# def virt_to_phys(addr):
-#     page_size = os.sysconf("SC_PAGE_SIZE")
-#     pagemap_entry_size = 8
-#     vpn = addr // page_size
-
-#     with open("/proc/self/pagemap", "rb") as f:
-#         f.seek(vpn * pagemap_entry_size)
-#         entry = f.read(pagemap_entry_size)
-#         val = struct.unpack("Q", entry)[0]
-
-#         if (val >> 63) == 0:
-#             raise RuntimeError("page not present")
-
-#         pfn = val & ((1 << 55) - 1)
-#         return (pfn * page_size) + (addr % page_size)
+    ok = np.array_equal(c_sw, c_hw)
+    return ok, sw_ms, hw_ms, 0.0 if ok else float(np.max(np.abs(c_sw - c_hw)))
 
 
-# virt_addr = A.ctypes.data
-# phys_addr = virt_to_phys(virt_addr)
+def run_int4(accel, m: int, n: int, k: int):
+    a = np.random.randint(-8, 8, size=(m, k), dtype=np.int16).astype(np.int8)
+    b = np.random.randint(-8, 8, size=(k, n), dtype=np.int16).astype(np.int8)
 
-# print("virtual:", hex(virt_addr))
-# print("physical:", hex(phys_addr))
+    t0 = time.perf_counter()
+    c_sw = a.astype(np.int32) @ b.astype(np.int32)
+    sw_ms = (time.perf_counter() - t0) * 1000.0
+
+    a_packed = pack_int4_a(a)
+    bt_packed = pack_int4_bt(b)
+    c_hw = np.zeros((m, n), dtype=np.int32, order="C")
+
+    t0 = time.perf_counter()
+    accel_ip.xmmult_mixed_execute(
+        accel,
+        a_packed.ctypes.data,
+        bt_packed.ctypes.data,
+        c_hw.ctypes.data,
+        m,
+        n,
+        k,
+        MODE_INT4,
+        1,
+        a_packed.nbytes,
+        bt_packed.nbytes,
+        c_hw.nbytes,
+    )
+    hw_ms = (time.perf_counter() - t0) * 1000.0
+
+    ok = np.array_equal(c_sw, c_hw)
+    return ok, sw_ms, hw_ms, 0.0 if ok else float(np.max(np.abs(c_sw - c_hw)))
+
+
+def run_fp16(accel, m: int, n: int, k: int):
+    a = (np.random.rand(m, k).astype(np.float32) * 2.0 - 1.0).astype(np.float16)
+    b = (np.random.rand(k, n).astype(np.float32) * 2.0 - 1.0).astype(np.float16)
+
+    t0 = time.perf_counter()
+    c_sw = a.astype(np.float32) @ b.astype(np.float32)
+    sw_ms = (time.perf_counter() - t0) * 1000.0
+
+    a_packed = pack_fp16_a(a)
+    bt_packed = pack_fp16_bt(b)
+    c_hw = np.zeros((m, n), dtype=np.float32, order="C")
+
+    t0 = time.perf_counter()
+    accel_ip.xmmult_mixed_execute(
+        accel,
+        a_packed.ctypes.data,
+        bt_packed.ctypes.data,
+        c_hw.ctypes.data,
+        m,
+        n,
+        k,
+        MODE_FP16,
+        1,
+        a_packed.nbytes,
+        bt_packed.nbytes,
+        c_hw.nbytes,
+    )
+    hw_ms = (time.perf_counter() - t0) * 1000.0
+
+    max_err = float(np.max(np.abs(c_sw - c_hw)))
+    ok = max_err <= 1e-2
+    return ok, sw_ms, hw_ms, max_err
+
+
+def print_result(name: str, ok: bool, sw_ms: float, hw_ms: float, err: float):
+    speedup = (sw_ms / hw_ms) if hw_ms > 0 else 0.0
+    print(
+        f"[{name}] {'PASS' if ok else 'FAIL'} | "
+        f"NumPy={sw_ms:.3f} ms | HW={hw_ms:.3f} ms | "
+        f"Speedup={speedup:.3f}x | MaxErr={err:.6f}"
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--pci", default="0000:d8:00.0", help="PCIe address")
+    parser.add_argument("--m", type=int, default=64)
+    parser.add_argument("--n", type=int, default=256)
+    parser.add_argument("--k", type=int, default=256)
+    parser.add_argument(
+        "--mode",
+        choices=["int8", "int4", "fp16", "all"],
+        default="all",
+        help="Test mode",
+    )
+    args = parser.parse_args()
+
+    if args.n % 32 != 0:
+        raise ValueError("N must be multiple of 32 for kernel_gemm.")
+    if args.k % 256 != 0:
+        raise ValueError("K must be multiple of 256 to satisfy INT4 constraints.")
+
+    np.random.seed(42)
+    accel = accel_ip.xmmult_mixed_device_init(args.pci)
+
+    print(f"PCI={args.pci}, M={args.m}, N={args.n}, K={args.k}, mode={args.mode}")
+
+    fail = 0
+    if args.mode in ("int8", "all"):
+        ok, sw, hw, err = run_int8(accel, args.m, args.n, args.k)
+        print_result("INT8", ok, sw, hw, err)
+        fail += 0 if ok else 1
+    if args.mode in ("int4", "all"):
+        ok, sw, hw, err = run_int4(accel, args.m, args.n, args.k)
+        print_result("INT4", ok, sw, hw, err)
+        fail += 0 if ok else 1
+    if args.mode in ("fp16", "all"):
+        ok, sw, hw, err = run_fp16(accel, args.m, args.n, args.k)
+        print_result("FP16", ok, sw, hw, err)
+        fail += 0 if ok else 1
+
+    if fail == 0:
+        print("ALL TESTS PASSED.")
+    else:
+        print(f"TOTAL FAILURES: {fail}")
+
+
+if __name__ == "__main__":
+    main()
+
