@@ -3,11 +3,37 @@ import time
 
 import numpy as np
 import accel_ip
+try:
+    import torch
+except ImportError:
+    torch = None
 
 
 MODE_FP16 = 0
 MODE_INT8 = 1
 MODE_INT4 = 2
+
+
+def run_torch_linear(a_np: np.ndarray, b_np: np.ndarray, input_kind: str):
+    if torch is None:
+        return None, None
+
+    # linear: y = x @ W^T, so W should be B^T where B is KxN
+    if input_kind == "numpy":
+        x = torch.from_numpy(np.ascontiguousarray(a_np.astype(np.float32, copy=False)))
+        w = torch.from_numpy(np.ascontiguousarray(b_np.T.astype(np.float32, copy=False)))
+    else:
+        x = torch.tensor(a_np, dtype=torch.float32)
+        w = torch.tensor(b_np.T, dtype=torch.float32)
+
+    linear = torch.nn.Linear(in_features=x.shape[1], out_features=w.shape[0], bias=False)
+    with torch.no_grad():
+        linear.weight.copy_(w)
+        _ = linear(x)  # warmup
+        t0 = time.perf_counter()
+        y = linear(x)
+        torch_ms = (time.perf_counter() - t0) * 1000.0
+    return y.detach().cpu().numpy(), torch_ms
 
 
 def execute_mixed(accel, a_ptr, b_ptr, c_ptr, m, n, k, mode, a_size, b_size, c_size):
@@ -137,13 +163,14 @@ def pack_fp16_bt(b_fp16: np.ndarray) -> np.ndarray:
     return out
 
 
-def run_int8(accel, m: int, n: int, k: int):
+def run_int8(accel, m: int, n: int, k: int, torch_input_kind: str):
     a = np.random.randint(-128, 128, size=(m, k), dtype=np.int16).astype(np.int8)
     b = np.random.randint(-128, 128, size=(k, n), dtype=np.int16).astype(np.int8)
 
     t0 = time.perf_counter()
     c_sw = a.astype(np.int32) @ b.astype(np.int32)
     sw_ms = (time.perf_counter() - t0) * 1000.0
+    c_torch, torch_ms = run_torch_linear(a, b, torch_input_kind)
 
     a_packed = pack_int8_a(a)
     bt_packed = pack_int8_bt(b)
@@ -166,16 +193,19 @@ def run_int8(accel, m: int, n: int, k: int):
     hw_ms = (time.perf_counter() - t0) * 1000.0
 
     ok = np.array_equal(c_sw, c_hw)
-    return ok, sw_ms, hw_ms, 0.0 if ok else float(np.max(np.abs(c_sw - c_hw)))
+    err = 0.0 if ok else float(np.max(np.abs(c_sw - c_hw)))
+    torch_err = None if c_torch is None else float(np.max(np.abs(c_sw.astype(np.float32) - c_torch)))
+    return ok, sw_ms, torch_ms, hw_ms, err, torch_err
 
 
-def run_int4(accel, m: int, n: int, k: int):
+def run_int4(accel, m: int, n: int, k: int, torch_input_kind: str):
     a = np.random.randint(-8, 8, size=(m, k), dtype=np.int16).astype(np.int8)
     b = np.random.randint(-8, 8, size=(k, n), dtype=np.int16).astype(np.int8)
 
     t0 = time.perf_counter()
     c_sw = a.astype(np.int32) @ b.astype(np.int32)
     sw_ms = (time.perf_counter() - t0) * 1000.0
+    c_torch, torch_ms = run_torch_linear(a, b, torch_input_kind)
 
     a_packed = pack_int4_a(a)
     bt_packed = pack_int4_bt(b)
@@ -198,16 +228,19 @@ def run_int4(accel, m: int, n: int, k: int):
     hw_ms = (time.perf_counter() - t0) * 1000.0
 
     ok = np.array_equal(c_sw, c_hw)
-    return ok, sw_ms, hw_ms, 0.0 if ok else float(np.max(np.abs(c_sw - c_hw)))
+    err = 0.0 if ok else float(np.max(np.abs(c_sw - c_hw)))
+    torch_err = None if c_torch is None else float(np.max(np.abs(c_sw.astype(np.float32) - c_torch)))
+    return ok, sw_ms, torch_ms, hw_ms, err, torch_err
 
 
-def run_fp16(accel, m: int, n: int, k: int):
+def run_fp16(accel, m: int, n: int, k: int, torch_input_kind: str):
     a = (np.random.rand(m, k).astype(np.float32) * 2.0 - 1.0).astype(np.float16)
     b = (np.random.rand(k, n).astype(np.float32) * 2.0 - 1.0).astype(np.float16)
 
     t0 = time.perf_counter()
     c_sw = a.astype(np.float32) @ b.astype(np.float32)
     sw_ms = (time.perf_counter() - t0) * 1000.0
+    c_torch, torch_ms = run_torch_linear(a, b, torch_input_kind)
 
     a_packed = pack_fp16_a(a)
     bt_packed = pack_fp16_bt(b)
@@ -231,16 +264,26 @@ def run_fp16(accel, m: int, n: int, k: int):
 
     max_err = float(np.max(np.abs(c_sw - c_hw)))
     ok = max_err <= 1e-2
-    return ok, sw_ms, hw_ms, max_err
+    torch_err = None if c_torch is None else float(np.max(np.abs(c_sw - c_torch)))
+    return ok, sw_ms, torch_ms, hw_ms, max_err, torch_err
 
 
-def print_result(name: str, ok: bool, sw_ms: float, hw_ms: float, err: float):
-    speedup = (sw_ms / hw_ms) if hw_ms > 0 else 0.0
-    print(
+def print_result(name: str, ok: bool, sw_ms: float, torch_ms, hw_ms: float, err: float, torch_err):
+    speedup_np_hw = (sw_ms / hw_ms) if hw_ms > 0 else 0.0
+    msg = (
         f"[{name}] {'PASS' if ok else 'FAIL'} | "
-        f"NumPy={sw_ms:.3f} ms | HW={hw_ms:.3f} ms | "
-        f"Speedup={speedup:.3f}x | MaxErr={err:.6f}"
+        f"NumPy={sw_ms:.3f} ms | "
     )
+    if torch_ms is not None:
+        speedup_torch_hw = (torch_ms / hw_ms) if hw_ms > 0 else 0.0
+        msg += f"TorchLinear={torch_ms:.3f} ms | "
+        msg += f"Torch/HW={speedup_torch_hw:.3f}x | "
+    else:
+        msg += "TorchLinear=N/A | "
+    msg += f"HW={hw_ms:.3f} ms | NumPy/HW={speedup_np_hw:.3f}x | MaxErr={err:.6f}"
+    if torch_err is not None:
+        msg += f" | TorchErr={torch_err:.6f}"
+    print(msg)
 
 
 def main():
@@ -255,6 +298,12 @@ def main():
         default="all",
         help="Test mode",
     )
+    parser.add_argument(
+        "--torch-input",
+        choices=["tensor", "numpy"],
+        default="tensor",
+        help="Input source for PyTorch linear baseline",
+    )
     args = parser.parse_args()
 
     if args.n % 32 != 0:
@@ -265,20 +314,25 @@ def main():
     np.random.seed(42)
     accel = accel_ip.xmmult_mixed_device_init(args.pci)
 
-    print(f"PCI={args.pci}, M={args.m}, N={args.n}, K={args.k}, mode={args.mode}")
+    print(
+        f"PCI={args.pci}, M={args.m}, N={args.n}, K={args.k}, "
+        f"mode={args.mode}, torch_input={args.torch_input}"
+    )
+    if torch is None:
+        print("Warning: torch not installed, TorchLinear baseline is skipped.")
 
     fail = 0
     if args.mode in ("int8", "all"):
-        ok, sw, hw, err = run_int8(accel, args.m, args.n, args.k)
-        print_result("INT8", ok, sw, hw, err)
+        ok, sw, torch_t, hw, err, torch_err = run_int8(accel, args.m, args.n, args.k, args.torch_input)
+        print_result("INT8", ok, sw, torch_t, hw, err, torch_err)
         fail += 0 if ok else 1
     if args.mode in ("int4", "all"):
-        ok, sw, hw, err = run_int4(accel, args.m, args.n, args.k)
-        print_result("INT4", ok, sw, hw, err)
+        ok, sw, torch_t, hw, err, torch_err = run_int4(accel, args.m, args.n, args.k, args.torch_input)
+        print_result("INT4", ok, sw, torch_t, hw, err, torch_err)
         fail += 0 if ok else 1
     if args.mode in ("fp16", "all"):
-        ok, sw, hw, err = run_fp16(accel, args.m, args.n, args.k)
-        print_result("FP16", ok, sw, hw, err)
+        ok, sw, torch_t, hw, err, torch_err = run_fp16(accel, args.m, args.n, args.k, args.torch_input)
+        print_result("FP16", ok, sw, torch_t, hw, err, torch_err)
         fail += 0 if ok else 1
 
     if fail == 0:
