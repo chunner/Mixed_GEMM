@@ -10,6 +10,10 @@ MODE_INT8 = 1
 MODE_INT4 = 2
 MODE_FP32 = 3  # Python path keeps mode=3 as pass-through FP32.
 
+# Performance-oriented defaults for model inference.
+FPGA_VERBOSE = False
+ENABLE_WEIGHT_PACK_CACHE = True
+
 
 # ================== Quantization Utilities ================== #
 def quantize_tensor(tensor, mode):
@@ -182,6 +186,19 @@ def _pack_bt_for_fpga(q_weight_kt_by_n: torch.Tensor, mode: int) -> np.ndarray:
     raise ValueError(f"Unsupported mode: {mode}")
 
 
+def _prepare_packed_weight(weight_n_by_k: torch.Tensor, mode: int):
+    """
+    Convert PyTorch Linear weight [n, k] into accelerator-ready packed B^T layout.
+
+    Returns:
+      packed_weight (np.ndarray), scale_wt (float)
+    """
+    weight_t = weight_n_by_k.t().contiguous()  # [n, k] -> [k, n]
+    q_weight, scale_wt = quantize_tensor(weight_t, mode)
+    packed_weight = _pack_bt_for_fpga(q_weight, mode)
+    return packed_weight, scale_wt
+
+
 def _execute_mixed(accel, a_ptr, b_ptr, c_ptr, m, n, k, mode, a_size, b_size, c_size):
     """
     Call the Python binding for the mixed-precision GEMM accelerator.
@@ -221,13 +238,24 @@ def _execute_mixed(accel, a_ptr, b_ptr, c_ptr, m, n, k, mode, a_size, b_size, c_
 
 class FPGAMatMulFunction(Function):
     @staticmethod
-    def forward(ctx, input, weight, bias, instance_ptr, mode):
+    def forward(
+        ctx,
+        input,
+        weight,
+        bias,
+        instance_ptr,
+        mode,
+        packed_weight=None,
+        scale_wt=None,
+        verbose=False,
+    ):
         """
         input:  shape (m, k) or (B, S, k)
         weight: shape (n, k)  (PyTorch Linear stores weight as [out_features, in_features])
         bias:   shape (n,) or None
         """
-        print(f"[FPGAMatMulFunction] input={tuple(input.shape)} weight={tuple(weight.shape)} mode={mode}")
+        if verbose:
+            print(f"[FPGAMatMulFunction] input={tuple(input.shape)} weight={tuple(weight.shape)} mode={mode}")
 
         # Flatten 3D activations to a 2D matrix for GEMM and restore shape later.
         orig_shape = input.shape
@@ -242,12 +270,12 @@ class FPGAMatMulFunction(Function):
         m = input_flat.shape[0]
         k = input_flat.shape[1]
         n = weight.shape[0]
-        print(f"[FPGAMatMulFunction] m={m}, n={n}, k={k}")
+        if verbose:
+            print(f"[FPGAMatMulFunction] m={m}, n={n}, k={k}")
 
-        # Preprocess weight once: transpose to [k, n], quantize, then pack as B^T layout.
-        weight_t = weight.t().contiguous()
-        q_weight, scale_wt = quantize_tensor(weight_t, mode)
-        packed_weight = _pack_bt_for_fpga(q_weight, mode)
+        # Preprocess weight (prefer cached packed buffer from FPGALinear).
+        if packed_weight is None or scale_wt is None:
+            packed_weight, scale_wt = _prepare_packed_weight(weight, mode)
 
         # Quantize and pack input activation matrix A(m, k).
         q_input, scale_in = quantize_tensor(input_flat, mode)
@@ -284,7 +312,7 @@ class FPGAMatMulFunction(Function):
 
 
 class FPGALinear(nn.Module):
-    def __init__(self, original_linear, mode, instance_ptr):
+    def __init__(self, original_linear, mode, instance_ptr, verbose=FPGA_VERBOSE):
         super().__init__()
         self.in_features = original_linear.in_features
         self.out_features = original_linear.out_features
@@ -298,14 +326,55 @@ class FPGALinear(nn.Module):
 
         self.mode = mode
         self.instance_ptr = instance_ptr
+        self.verbose = verbose
+
+        # Host-side cache for packed weights; avoids re-quantizing/re-packing every forward.
+        self._cached_packed_weight = None
+        self._cached_scale_wt = None
+        self._cached_weight_version = None
+        self._cached_mode = None
+
+        if ENABLE_WEIGHT_PACK_CACHE:
+            self._get_weight_cache()
+
+    def invalidate_weight_cache(self):
+        self._cached_packed_weight = None
+        self._cached_scale_wt = None
+        self._cached_weight_version = None
+        self._cached_mode = None
+
+    def _get_weight_cache(self):
+        if not ENABLE_WEIGHT_PACK_CACHE:
+            return _prepare_packed_weight(self.weight, self.mode)
+
+        weight_version = getattr(self.weight, "_version", None)
+        cache_valid = (
+            self._cached_packed_weight is not None
+            and self._cached_scale_wt is not None
+            and self._cached_mode == self.mode
+            and self._cached_weight_version == weight_version
+        )
+        if cache_valid:
+            return self._cached_packed_weight, self._cached_scale_wt
+
+        packed_weight, scale_wt = _prepare_packed_weight(self.weight, self.mode)
+        self._cached_packed_weight = packed_weight
+        self._cached_scale_wt = scale_wt
+        self._cached_weight_version = weight_version
+        self._cached_mode = self.mode
+        return packed_weight, scale_wt
 
     def forward(self, input):
+        packed_weight, scale_wt = self._get_weight_cache()
         return FPGAMatMulFunction.apply(
             input,
             self.weight,
             self.bias,
             self.instance_ptr,
             self.mode,
+            packed_weight,
+            scale_wt,
+            self.verbose,
         )
 
 
