@@ -421,7 +421,8 @@ acc_deploy:
     - cd ../src
     - bash build_pylib.sh
     - cd app
-    - python3 matmul.py --pci 0000:$device_address --m 64 --n 768 --k 3072 --mode all --torch-input numpy
+    # - python3 matmul.py --pci 0000:$device_address --m 64 --n 768 --k 3072 --mode all --torch-input numpy
+    - python3 Quant_distilBERT.py --pci 0000:$device_address 
 
   dependencies:
     - mmult_reuse_hw
