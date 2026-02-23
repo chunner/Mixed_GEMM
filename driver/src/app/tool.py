@@ -53,40 +53,41 @@ class FPGAMatMulFunction(Function):
         else:
             input_flat = input
 
-        N = input_flat.shape[0]
-        K = input_flat.shape[1]
-        M = weight.shape[0]
-        print("N:", N, "K:", K, "M:", M)
+        # Unify with test.py convention: A(m, k) * B(k, n) = C(m, n)
+        m = input_flat.shape[0]
+        k = input_flat.shape[1]
+        n = weight.shape[0]
+        print("m:", m, "n:", n, "k:", k)
 
         # 2. quantize weight
-        weight_T = weight.t().contiguous() # [M, K] -> [K, M]
+        weight_T = weight.t().contiguous() # [n, k] -> [k, n]
         q_weight, scale_wt = quantize_tensor(weight_T, mode)
 
         # 3. config output tensor
         final_dtype = torch.float32
-        final_output = torch.zeros((N, M), dtype=final_dtype, device='cpu')
+        final_output = torch.zeros((m, n), dtype=final_dtype, device='cpu')
         hw_output_dtype = torch.int32 if mode in [0, 1] else torch.float32
 
         # 4. FPGA matmul
-        MAX_HW_N = 64
-        for start_row in range(0, N, MAX_HW_N):
-            end_row = min(start_row + MAX_HW_N, N)
-            current_chunk_rows = end_row - start_row
+        MAX_HW_M = 64
+        for start_row in range(0, m, MAX_HW_M):
+            end_row = min(start_row + MAX_HW_M, m)
+            current_chunk_m = end_row - start_row
 
-            input_chunk = input_flat[start_row:end_row, :] # [current_chunk_rows, K]
+            input_chunk = input_flat[start_row:end_row, :] # [current_chunk_m, k]
             q_input_chunk , scale_in = quantize_tensor(input_chunk, mode)
-            output_chunk = torch.zeros((current_chunk_rows, M), dtype=hw_output_dtype, device='cpu').contiguous()
+            output_chunk = torch.zeros((current_chunk_m, n), dtype=hw_output_dtype, device='cpu').contiguous()
 
             accel_ip.xmmult_mixed_execute(
                 instance_ptr,
                 q_input_chunk.data_ptr(),
                 q_weight.data_ptr(),
                 output_chunk.data_ptr(),
-                current_chunk_rows,
-                K,
-                M,
+                current_chunk_m,
+                n,
+                k,
                 mode,
-                1, # updateA
+                # 1, # updateA
                 q_input_chunk.nbytes,
                 q_weight.nbytes,
                 output_chunk.nbytes
@@ -95,7 +96,7 @@ class FPGAMatMulFunction(Function):
             final_output[start_row:end_row, :] = output_chunk
         if bias is not None:
             final_output += bias.unsqueeze(0)
-        final_output = final_output.view(*orig_shape[:-1], M)
+        final_output = final_output.view(*orig_shape[:-1], n)
         
         return final_output 
 
@@ -148,11 +149,11 @@ def replace_bert_layers(model, config_map, instance_ptr, path=''):
                     break
             
             # 只有当非 FP32 或显式要求加速时才替换
-            # if selected_mode != 3: 
-            if True:
-                print(f"Replacing {curr_path} with FPGA Mode {selected_mode}")
-                fpga_layer = FPGALinear(module, selected_mode, instance_ptr)
-                setattr(model, name, fpga_layer)
+            if selected_mode != 3: 
+                if True:
+                    print(f"Replacing {curr_path} with FPGA Mode {selected_mode}")
+                    fpga_layer = FPGALinear(module, selected_mode, instance_ptr)
+                    setattr(model, name, fpga_layer)
         
         else:
             # 递归处理子模块 (如 Attention 块内部)
@@ -247,4 +248,3 @@ def register_qkv_profiling_hooks(model):
             with record_function("CPU_QKV_Linear"):
                 return original(x)
         layer.attention.v_lin.forward = new_v_forward
-

@@ -8,8 +8,19 @@ os.environ['TRANSFORMERS_OFFLINE'] = '1'
 os.environ['HF_HUB_OFFLINE'] = '1'
 from transformers import DistilBertTokenizer, DistilBertForSequenceClassification
 from tool import replace_bert_layers, display_model_confidence, compute_activation_scale, register_qkv_profiling_hooks
+import argparse
 
-pci_addr = "0000:d8:00.0"
+parser = argparse.ArgumentParser(description='Quantize DistilBERT model')
+parser.add_argument('--pci', type=str, help='PCI address of the device')
+args = parser.parse_args()
+pci_addr = args.pci
+
+# pci_addr = "0000:d8:00.0"
+
+
+
+
+
 accel_ptr = accel_ip.xmmult_mixed_device_init(pci_addr)
 
 # 1. Load and Quantize the Model
@@ -67,12 +78,54 @@ print("CPU Logits:", logits_cpu)
 
 
 # ===================================Mixed-Precision FPGA Inference
-#define MODE_INT8 0
-#define MODE_INT4 1
-#define MODE_FP16 2
-#define MODE_FP32 3
+#define MODE_FP16 0
+#define MODE_INT8 1
+#define MODE_INT4 2
+#define MODE_INT32 3
 config_map = {
     # Apply INT4 to all layers
+    # "transformer.layer.0.attention.q_lin": 2, 
+    # "transformer.layer.0.attention.k_lin": 2, 
+    # "transformer.layer.0.attention.v_lin": 2, 
+    # "transformer.layer.0.attention.out_lin": 2,      
+    # "transformer.layer.0.ffn.lin1": 2,        
+    # "transformer.layer.0.ffn.lin2": 2,        
+
+    # "transformer.layer.1.attention.q_lin": 2, 
+    # "transformer.layer.1.attention.k_lin": 2, 
+    # "transformer.layer.1.attention.v_lin": 2, 
+    # "transformer.layer.1.attention.out_lin": 2,      
+    # "transformer.layer.1.ffn.lin1": 2,        
+    # "transformer.layer.1.ffn.lin2": 2,        
+
+    # "transformer.layer.2.attention.q_lin": 2, 
+    # "transformer.layer.2.attention.k_lin": 2, 
+    # "transformer.layer.2.attention.v_lin": 2, 
+    # "transformer.layer.2.attention.out_lin": 2,      
+    # "transformer.layer.2.ffn.lin1": 2,        
+    # "transformer.layer.2.ffn.lin2": 2,        
+
+    # "transformer.layer.3.attention.q_lin": 2, 
+    # "transformer.layer.3.attention.k_lin": 2, 
+    # "transformer.layer.3.attention.v_lin": 2, 
+    # "transformer.layer.3.attention.out_lin": 2,      
+    # "transformer.layer.3.ffn.lin1": 2,        
+    # "transformer.layer.3.ffn.lin2": 2,        
+
+    # "transformer.layer.4.attention.q_lin": 2, 
+    # "transformer.layer.4.attention.k_lin": 2, 
+    # "transformer.layer.4.attention.v_lin": 2, 
+    # "transformer.layer.4.attention.out_lin": 2,      
+    # "transformer.layer.4.ffn.lin1": 2,        
+    # "transformer.layer.4.ffn.lin2": 2,        
+
+    # "transformer.layer.5.attention.q_lin": 2, 
+    # "transformer.layer.5.attention.k_lin": 2, 
+    # "transformer.layer.5.attention.v_lin": 2, 
+    # "transformer.layer.5.attention.out_lin": 2,      
+    # "transformer.layer.5.ffn.lin1": 2,        
+    # "transformer.layer.5.ffn.lin2": 2,     
+    # Apply INT8 to all layers
     # "transformer.layer.0.attention.q_lin": 1, 
     # "transformer.layer.0.attention.k_lin": 1, 
     # "transformer.layer.0.attention.v_lin": 1, 
@@ -113,91 +166,49 @@ config_map = {
     # "transformer.layer.5.attention.v_lin": 1, 
     # "transformer.layer.5.attention.out_lin": 1,      
     # "transformer.layer.5.ffn.lin1": 1,        
-    # "transformer.layer.5.ffn.lin2": 1,     
-    # Apply INT8 to all layers
-    # "transformer.layer.0.attention.q_lin": 0, 
-    # "transformer.layer.0.attention.k_lin": 0, 
-    # "transformer.layer.0.attention.v_lin": 0, 
-    # "transformer.layer.0.attention.out_lin": 0,      
-    # "transformer.layer.0.ffn.lin1": 0,        
-    # "transformer.layer.0.ffn.lin2": 0,        
-
-    # "transformer.layer.1.attention.q_lin": 0, 
-    # "transformer.layer.1.attention.k_lin": 0, 
-    # "transformer.layer.1.attention.v_lin": 0, 
-    # "transformer.layer.1.attention.out_lin": 0,      
-    # "transformer.layer.1.ffn.lin1": 0,        
-    # "transformer.layer.1.ffn.lin2": 0,        
-
-    # "transformer.layer.2.attention.q_lin": 0, 
-    # "transformer.layer.2.attention.k_lin": 0, 
-    # "transformer.layer.2.attention.v_lin": 0, 
-    # "transformer.layer.2.attention.out_lin": 0,      
-    # "transformer.layer.2.ffn.lin1": 0,        
-    # "transformer.layer.2.ffn.lin2": 0,        
-
-    # "transformer.layer.3.attention.q_lin": 0, 
-    # "transformer.layer.3.attention.k_lin": 0, 
-    # "transformer.layer.3.attention.v_lin": 0, 
-    # "transformer.layer.3.attention.out_lin": 0,      
-    # "transformer.layer.3.ffn.lin1": 0,        
-    # "transformer.layer.3.ffn.lin2": 0,        
-
-    # "transformer.layer.4.attention.q_lin": 0, 
-    # "transformer.layer.4.attention.k_lin": 0, 
-    # "transformer.layer.4.attention.v_lin": 0, 
-    # "transformer.layer.4.attention.out_lin": 0,      
-    # "transformer.layer.4.ffn.lin1": 0,        
-    # "transformer.layer.4.ffn.lin2": 0,        
-
-    # "transformer.layer.5.attention.q_lin": 0, 
-    # "transformer.layer.5.attention.k_lin": 0, 
-    # "transformer.layer.5.attention.v_lin": 0, 
-    # "transformer.layer.5.attention.out_lin": 0,      
-    # "transformer.layer.5.ffn.lin1": 0,        
-    # "transformer.layer.5.ffn.lin2": 0,        
+    # "transformer.layer.5.ffn.lin2": 1,        
     # Apply FP16 to all layers
-    "transformer.layer.0.attention.q_lin": 2, 
-    "transformer.layer.0.attention.k_lin": 2, 
-    "transformer.layer.0.attention.v_lin": 2, 
-    "transformer.layer.0.attention.out_lin": 2,      
-    "transformer.layer.0.ffn.lin1": 2,        
-    "transformer.layer.0.ffn.lin2": 2,        
+    "transformer.layer.0.attention.q_lin": 0, 
+    "transformer.layer.0.attention.k_lin": 0, 
+    "transformer.layer.0.attention.v_lin": 0, 
+    "transformer.layer.0.attention.out_lin": 0,      
+    "transformer.layer.0.ffn.lin1": 0,        
+    "transformer.layer.0.ffn.lin2": 0,        
 
-    "transformer.layer.1.attention.q_lin": 2, 
-    "transformer.layer.1.attention.k_lin": 2, 
-    "transformer.layer.1.attention.v_lin": 2, 
-    "transformer.layer.1.attention.out_lin": 2,      
-    "transformer.layer.1.ffn.lin1": 2,        
-    "transformer.layer.1.ffn.lin2": 2,        
+    "transformer.layer.1.attention.q_lin": 0, 
+    "transformer.layer.1.attention.k_lin": 0, 
+    "transformer.layer.1.attention.v_lin": 0, 
+    "transformer.layer.1.attention.out_lin": 0,      
+    "transformer.layer.1.ffn.lin1": 0,        
+    "transformer.layer.1.ffn.lin2": 0,        
 
-    "transformer.layer.2.attention.q_lin": 2, 
-    "transformer.layer.2.attention.k_lin": 2, 
-    "transformer.layer.2.attention.v_lin": 2, 
-    "transformer.layer.2.attention.out_lin": 2,      
-    "transformer.layer.2.ffn.lin1": 2,        
-    "transformer.layer.2.ffn.lin2": 2,        
+    "transformer.layer.2.attention.q_lin": 0, 
+    "transformer.layer.2.attention.k_lin": 0, 
+    "transformer.layer.2.attention.v_lin": 0, 
+    "transformer.layer.2.attention.out_lin": 0,      
+    "transformer.layer.2.ffn.lin1": 0,        
+    "transformer.layer.2.ffn.lin2": 0,        
 
-    "transformer.layer.3.attention.q_lin": 2, 
-    "transformer.layer.3.attention.k_lin": 2, 
-    "transformer.layer.3.attention.v_lin": 2, 
-    "transformer.layer.3.attention.out_lin": 2,      
-    "transformer.layer.3.ffn.lin1": 2,        
-    "transformer.layer.3.ffn.lin2": 2,        
+    "transformer.layer.3.attention.q_lin": 0, 
+    "transformer.layer.3.attention.k_lin": 0, 
+    "transformer.layer.3.attention.v_lin": 0, 
+    "transformer.layer.3.attention.out_lin": 0,      
+    "transformer.layer.3.ffn.lin1": 0,        
+    "transformer.layer.3.ffn.lin2": 0,        
 
-    "transformer.layer.4.attention.q_lin": 2, 
-    "transformer.layer.4.attention.k_lin": 2, 
-    "transformer.layer.4.attention.v_lin": 2, 
-    "transformer.layer.4.attention.out_lin": 2,      
-    "transformer.layer.4.ffn.lin1": 2,        
-    "transformer.layer.4.ffn.lin2": 2,        
+    "transformer.layer.4.attention.q_lin": 0, 
+    "transformer.layer.4.attention.k_lin": 0, 
+    "transformer.layer.4.attention.v_lin": 0, 
+    "transformer.layer.4.attention.out_lin": 0,      
+    "transformer.layer.4.ffn.lin1": 0,        
+    "transformer.layer.4.ffn.lin2": 0,        
 
-    "transformer.layer.5.attention.q_lin": 2, 
-    "transformer.layer.5.attention.k_lin": 2, 
-    "transformer.layer.5.attention.v_lin": 2, 
-    "transformer.layer.5.attention.out_lin": 2,      
-    "transformer.layer.5.ffn.lin1": 2,        
-    "transformer.layer.5.ffn.lin2": 2,     
+    "transformer.layer.5.attention.q_lin": 0, 
+    "transformer.layer.5.attention.k_lin": 0, 
+    "transformer.layer.5.attention.v_lin": 0, 
+    "transformer.layer.5.attention.out_lin": 0,      
+    "transformer.layer.5.ffn.lin1": 0,        
+    "transformer.layer.5.ffn.lin2": 0,     
 }
 
 replace_bert_layers(model, config_map, accel_ptr, path='')
@@ -221,7 +232,6 @@ print("Mixed-Precision FPGA Logits:", logits_mixed)
 # =================================== Compare Results
 display_model_confidence(logits_cpu, "Full-Precision CPU")
 display_model_confidence(logits_mixed, "Mixed-Precision FPGA")
-
 
 
 
