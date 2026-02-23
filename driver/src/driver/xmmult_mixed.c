@@ -22,7 +22,62 @@ typedef __uint128_t MEM_TYPE;
 // #define MAX_M 3072
 #define MAX_A 64 * 3072 * 4 // 768 KB
 #define MAX_B 3072 * 3072 * 4 // 9 MB
+#define MAX_B_CACHE XMMULT_MIXED_BCACHE_CAPACITY_BYTES // device-side cache pool for packed B slots
 #define MAX_C 64 * 3072 * 4 // 768 KB
+
+static size_t align_up_size(size_t value, size_t align) {
+    if (align == 0) {
+        return value;
+    }
+    size_t mask = align - 1;
+    return (value + mask) & ~mask;
+}
+
+static int is_valid_bslot(const XMmult_mixed *InstancePtr, int slot_id) {
+    return slot_id >= 0 && slot_id < InstancePtr->bcache_slot_count;
+}
+
+static int xmmult_mixed_execute_core(
+    XMmult_mixed *InstancePtr,
+    const uintptr_t A,
+    u64 B_phy_addr,
+    const uintptr_t C,
+    const int M,
+    const int N,
+    const int K,
+    const int mode,
+    const size_t A_size,
+    const size_t C_size
+) {
+    if (A_size > 0) {
+        memcpy((void *) InstancePtr->dma_A.virt, (void *) A, A_size);
+    }
+
+    while (!XMmult_mixed_IsIdle(InstancePtr));
+
+    XMmult_mixed_Set_A_mem(InstancePtr, InstancePtr->dma_A.phy);
+    XMmult_mixed_Set_B_mem(InstancePtr, B_phy_addr);
+    XMmult_mixed_Set_C_mem(InstancePtr, InstancePtr->dma_C.phy);
+    XMmult_mixed_Set_M(InstancePtr, M);
+    XMmult_mixed_Set_N(InstancePtr, N);
+    XMmult_mixed_Set_K(InstancePtr, K);
+    XMmult_mixed_Set_mode(InstancePtr, mode);
+    _mm_mfence();
+
+    XMmult_mixed_Start(InstancePtr);
+    _mm_mfence();
+
+    while (!XMmult_mixed_IsDone(InstancePtr));
+    _mm_mfence();
+
+    if (C_size > 0) {
+        memcpy((void *) C, (void *) InstancePtr->dma_C.virt, C_size);
+    }
+
+    _mm_mfence();
+    return 0;
+}
+
 int is_device_iommu_enabled(const char *pci_addr) {
     char path[256];
     struct stat st;
@@ -57,9 +112,15 @@ XMmult_mixed *xmmult_mixed_device_init(const char *pci_addr) {
     InstancePtr->Control_BaseAddress = (u64) pci_map_resource(pci_addr);
     InstancePtr->dma_A = memory_allocate_dma(MAX_A, 1);
     InstancePtr->dma_B = memory_allocate_dma(MAX_B, 1);
+    InstancePtr->dma_B_cache = memory_allocate_dma(MAX_B_CACHE, 1);
     InstancePtr->dma_C = memory_allocate_dma(MAX_C, 1); 
 
     InstancePtr->IsReady = XIL_COMPONENT_IS_READY;
+    InstancePtr->bcache_next_offset = 0;
+    InstancePtr->bcache_slot_count = 0;
+    memset(InstancePtr->bcache_slot_offset, 0, sizeof(InstancePtr->bcache_slot_offset));
+    memset(InstancePtr->bcache_slot_size, 0, sizeof(InstancePtr->bcache_slot_size));
+    memset(InstancePtr->bcache_slot_loaded, 0, sizeof(InstancePtr->bcache_slot_loaded));
     XMmult_mixed_InterruptGlobalDisable(InstancePtr);
     XMmult_mixed_DisableAutoRestart(InstancePtr);
     _mm_mfence();
@@ -82,27 +143,95 @@ int xmmult_mixed_execute(XMmult_mixed *InstancePtr, const uintptr_t A, const uin
         memcpy((void *) InstancePtr->dma_B.virt, (void *) B, B_size);
     }
 
-    // 1. Wait for Idle
-    while (!XMmult_mixed_IsIdle(InstancePtr));
-    // 2. Set parameters
-    XMmult_mixed_Set_A_mem(InstancePtr, InstancePtr->dma_A.phy);
-    XMmult_mixed_Set_B_mem(InstancePtr, InstancePtr->dma_B.phy);
-    XMmult_mixed_Set_C_mem(InstancePtr, InstancePtr->dma_C.phy);
-    XMmult_mixed_Set_M(InstancePtr, M);
-    XMmult_mixed_Set_N(InstancePtr, N);
-    XMmult_mixed_Set_K(InstancePtr, K);
-    XMmult_mixed_Set_mode(InstancePtr, mode);
-    // XMmult_mixed_Set_update_A(InstancePtr, updateA);
-    _mm_mfence();
-    // 3. Start the accelerator
-    XMmult_mixed_Start(InstancePtr);
-    _mm_mfence();
-    // 4. Wait for Done
-    while (!XMmult_mixed_IsDone(InstancePtr));
-    _mm_mfence();
-    // 5. Copy result back to host memory
-    memcpy((void *) C, (void *) InstancePtr->dma_C.virt, C_size);
+    return xmmult_mixed_execute_core(
+        InstancePtr,
+        A,
+        InstancePtr->dma_B.phy,
+        C,
+        M,
+        N,
+        K,
+        mode,
+        A_size,
+        C_size
+    );
+}
 
+int xmmult_mixed_bcache_reset(XMmult_mixed *InstancePtr) {
+    if (InstancePtr == NULL) {
+        return -1;
+    }
+    InstancePtr->bcache_next_offset = 0;
+    InstancePtr->bcache_slot_count = 0;
+    memset(InstancePtr->bcache_slot_offset, 0, sizeof(InstancePtr->bcache_slot_offset));
+    memset(InstancePtr->bcache_slot_size, 0, sizeof(InstancePtr->bcache_slot_size));
+    memset(InstancePtr->bcache_slot_loaded, 0, sizeof(InstancePtr->bcache_slot_loaded));
+    return 0;
+}
+
+int xmmult_mixed_bcache_alloc_slot(XMmult_mixed *InstancePtr, const size_t B_size, const size_t align) {
+    if (InstancePtr == NULL || B_size == 0) {
+        return -1;
+    }
+    if (InstancePtr->bcache_slot_count >= XMMULT_MIXED_BCACHE_MAX_SLOTS) {
+        return -1;
+    }
+
+    size_t aligned_offset = align_up_size(InstancePtr->bcache_next_offset, align == 0 ? 64 : align);
+    if (aligned_offset + B_size > MAX_B_CACHE) {
+        return -1;
+    }
+
+    int slot_id = InstancePtr->bcache_slot_count++;
+    InstancePtr->bcache_slot_offset[slot_id] = aligned_offset;
+    InstancePtr->bcache_slot_size[slot_id] = B_size;
+    InstancePtr->bcache_slot_loaded[slot_id] = 0;
+    InstancePtr->bcache_next_offset = aligned_offset + B_size;
+    return slot_id;
+}
+
+int xmmult_mixed_bcache_load_slot(XMmult_mixed *InstancePtr, const int slot_id, const uintptr_t B, const size_t B_size) {
+    if (InstancePtr == NULL || B == 0) {
+        return -1;
+    }
+    if (!is_valid_bslot(InstancePtr, slot_id)) {
+        return -1;
+    }
+    if (B_size > InstancePtr->bcache_slot_size[slot_id]) {
+        return -1;
+    }
+
+    size_t offset = InstancePtr->bcache_slot_offset[slot_id];
+    memcpy((void *) ((uintptr_t) InstancePtr->dma_B_cache.virt + offset), (void *) B, B_size);
+    InstancePtr->bcache_slot_loaded[slot_id] = 1;
     _mm_mfence();
     return 0;
+}
+
+int xmmult_mixed_execute_bslot(XMmult_mixed *InstancePtr, const uintptr_t A, const int slot_id, const uintptr_t C,
+    const int M, const int N, const int K, const int mode,
+    const size_t A_size, const size_t C_size) {
+    if (InstancePtr == NULL) {
+        return -1;
+    }
+    if (!is_valid_bslot(InstancePtr, slot_id)) {
+        return -1;
+    }
+    if (InstancePtr->bcache_slot_loaded[slot_id] == 0) {
+        return -1;
+    }
+
+    u64 b_phy = InstancePtr->dma_B_cache.phy + InstancePtr->bcache_slot_offset[slot_id];
+    return xmmult_mixed_execute_core(
+        InstancePtr,
+        A,
+        b_phy,
+        C,
+        M,
+        N,
+        K,
+        mode,
+        A_size,
+        C_size
+    );
 }

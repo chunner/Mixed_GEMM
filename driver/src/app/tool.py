@@ -13,26 +13,8 @@ MODE_FP32 = 3  # Python path keeps mode=3 as pass-through FP32.
 # Performance-oriented defaults for model inference.
 FPGA_VERBOSE = False
 ENABLE_WEIGHT_PACK_CACHE = True
-
-CPP_PACKERS_AVAILABLE = all(
-    hasattr(accel_ip, name)
-    for name in (
-        "pack_int8_a",
-        "pack_int8_bt",
-        "pack_int4_a",
-        "pack_int4_bt",
-        "pack_fp16_a",
-        "pack_fp16_bt",
-    )
-)
-
-CPP_QUANT_PACKERS_AVAILABLE = all(
-    hasattr(accel_ip, name)
-    for name in (
-        "quantize_pack_a",
-        "quantize_pack_bt",
-    )
-)
+ENABLE_DEVICE_B_SLOT_CACHE = True
+DEVICE_B_SLOT_ALIGN = 64
 
 CPP_TORCH_PTR_QUANT_PACKERS_AVAILABLE = all(
     hasattr(accel_ip, name)
@@ -41,38 +23,25 @@ CPP_TORCH_PTR_QUANT_PACKERS_AVAILABLE = all(
         "quantize_pack_bt_from_ptr",
     )
 )
+if not CPP_TORCH_PTR_QUANT_PACKERS_AVAILABLE:
+    raise RuntimeError(
+        "accel_ip is missing quantize_pack_*_from_ptr interfaces. "
+        "Rebuild and deploy the updated extension module."
+    )
+
+CPP_BSLOT_CACHE_AVAILABLE = all(
+    hasattr(accel_ip, name)
+    for name in (
+        "xmmult_mixed_bcache_reset",
+        "xmmult_mixed_bcache_alloc_slot",
+        "xmmult_mixed_bcache_load_slot",
+        "xmmult_mixed_execute_bslot",
+    )
+)
+CPP_BSLOT_STATS_AVAILABLE = hasattr(accel_ip, "xmmult_mixed_bcache_stats")
 
 
 # ================== Quantization Utilities ================== #
-def quantize_tensor(tensor, mode):
-    """
-    Quantize a tensor for the selected accelerator mode.
-
-    Mode mapping (aligned with Quant_distilBERT.py / performance_test.py):
-      0 = FP16
-      1 = INT8
-      2 = INT4
-      3 = FP32 pass-through (software-side fallback convention)
-
-    Returns:
-      (quantized_tensor, scale)
-    """
-    if mode == MODE_FP16:
-        return tensor.half().contiguous(), 1.0
-    if mode == MODE_INT8:
-        abs_max = tensor.abs().max()
-        scale = 1.0 if abs_max == 0 else (127.0 / abs_max)
-        q_tensor = (tensor * scale).round().clamp(-128, 127).to(torch.int8)
-        return q_tensor.contiguous(), scale
-    if mode == MODE_INT4:
-        abs_max = tensor.abs().max()
-        scale = 1.0 if abs_max == 0 else (7.0 / abs_max)
-        q_tensor = (tensor * scale).round().clamp(-8, 7).to(torch.int8)
-        return q_tensor.contiguous(), scale
-    if mode == MODE_FP32:
-        return tensor.contiguous(), 1.0
-    raise ValueError(f"Unsupported mode: {mode}")
-
 def dequantize_tensor(tensor, scale, mode):
     """
     Dequantize the input tensor to FP32 based on the specified mode.
@@ -80,122 +49,6 @@ def dequantize_tensor(tensor, scale, mode):
     if mode in (MODE_INT8, MODE_INT4):
         return tensor.float() / scale
     return tensor.float()
-
-
-def _pack_int8_a(a_int8: np.ndarray) -> np.ndarray:
-    if CPP_PACKERS_AVAILABLE:
-        return accel_ip.pack_int8_a(a_int8)
-    m, k = a_int8.shape
-    if k % 4 != 0:
-        raise ValueError(f"INT8 mode requires k % 4 == 0, got k={k}")
-    out = np.zeros((m * k + 3) // 4, dtype=np.uint32)
-    idx = 0
-    for i in range(m):
-        for kw in range(k // 4):
-            word = 0
-            base = kw * 4
-            for p in range(4):
-                v = int(a_int8[i, base + p]) & 0xFF
-                word |= v << (8 * p)
-            out[idx] = np.uint32(word)
-            idx += 1
-    return out
-
-
-def _pack_int8_bt(b_int8: np.ndarray) -> np.ndarray:
-    if CPP_PACKERS_AVAILABLE:
-        return accel_ip.pack_int8_bt(b_int8)
-    k, n = b_int8.shape
-    if k % 4 != 0:
-        raise ValueError(f"INT8 mode requires k % 4 == 0, got k={k}")
-    out = np.zeros((k * n + 3) // 4, dtype=np.uint32)
-    idx = 0
-    for j in range(n):
-        for kw in range(k // 4):
-            word = 0
-            base = kw * 4
-            for p in range(4):
-                v = int(b_int8[base + p, j]) & 0xFF
-                word |= v << (8 * p)
-            out[idx] = np.uint32(word)
-            idx += 1
-    return out
-
-
-def _pack_int4_a(a_int4: np.ndarray) -> np.ndarray:
-    if CPP_PACKERS_AVAILABLE:
-        return accel_ip.pack_int4_a(a_int4)
-    m, k = a_int4.shape
-    if k % 8 != 0:
-        raise ValueError(f"INT4 mode requires k % 8 == 0, got k={k}")
-    out = np.zeros((m * k + 7) // 8, dtype=np.uint32)
-    idx = 0
-    for i in range(m):
-        for kw in range(k // 8):
-            word = 0
-            base = kw * 8
-            for p in range(8):
-                v = int(a_int4[i, base + p]) & 0xF
-                word |= v << (4 * p)
-            out[idx] = np.uint32(word)
-            idx += 1
-    return out
-
-
-def _pack_int4_bt(b_int4: np.ndarray) -> np.ndarray:
-    if CPP_PACKERS_AVAILABLE:
-        return accel_ip.pack_int4_bt(b_int4)
-    k, n = b_int4.shape
-    if k % 8 != 0:
-        raise ValueError(f"INT4 mode requires k % 8 == 0, got k={k}")
-    out = np.zeros((k * n + 7) // 8, dtype=np.uint32)
-    idx = 0
-    for j in range(n):
-        for kw in range(k // 8):
-            word = 0
-            base = kw * 8
-            for p in range(8):
-                v = int(b_int4[base + p, j]) & 0xF
-                word |= v << (4 * p)
-            out[idx] = np.uint32(word)
-            idx += 1
-    return out
-
-
-def _pack_fp16_a(a_fp16: np.ndarray) -> np.ndarray:
-    if CPP_PACKERS_AVAILABLE:
-        return accel_ip.pack_fp16_a(a_fp16)
-    m, k = a_fp16.shape
-    if k % 2 != 0:
-        raise ValueError(f"FP16 mode requires k % 2 == 0, got k={k}")
-    out = np.zeros((m * k + 1) // 2, dtype=np.uint32)
-    bits = a_fp16.view(np.uint16)
-    idx = 0
-    for i in range(m):
-        for kw in range(k // 2):
-            lo = int(bits[i, kw * 2])
-            hi = int(bits[i, kw * 2 + 1])
-            out[idx] = np.uint32(lo | (hi << 16))
-            idx += 1
-    return out
-
-
-def _pack_fp16_bt(b_fp16: np.ndarray) -> np.ndarray:
-    if CPP_PACKERS_AVAILABLE:
-        return accel_ip.pack_fp16_bt(b_fp16)
-    k, n = b_fp16.shape
-    if k % 2 != 0:
-        raise ValueError(f"FP16 mode requires k % 2 == 0, got k={k}")
-    out = np.zeros((k * n + 1) // 2, dtype=np.uint32)
-    bits = b_fp16.view(np.uint16)
-    idx = 0
-    for j in range(n):
-        for kw in range(k // 2):
-            lo = int(bits[kw * 2, j])
-            hi = int(bits[kw * 2 + 1, j])
-            out[idx] = np.uint32(lo | (hi << 16))
-            idx += 1
-    return out
 
 
 def _to_numpy_contiguous(tensor: torch.Tensor, dtype):
@@ -216,30 +69,6 @@ def _to_cpu_contiguous_f32_tensor(tensor: torch.Tensor) -> torch.Tensor:
     return t
 
 
-def _pack_a_for_fpga(q_tensor: torch.Tensor, mode: int) -> np.ndarray:
-    if mode == MODE_FP16:
-        return _pack_fp16_a(_to_numpy_contiguous(q_tensor, np.float16))
-    if mode == MODE_INT8:
-        return _pack_int8_a(_to_numpy_contiguous(q_tensor, np.int8))
-    if mode == MODE_INT4:
-        return _pack_int4_a(_to_numpy_contiguous(q_tensor, np.int8))
-    if mode == MODE_FP32:
-        return _to_numpy_contiguous(q_tensor, np.float32)
-    raise ValueError(f"Unsupported mode: {mode}")
-
-
-def _pack_bt_for_fpga(q_weight_kt_by_n: torch.Tensor, mode: int) -> np.ndarray:
-    if mode == MODE_FP16:
-        return _pack_fp16_bt(_to_numpy_contiguous(q_weight_kt_by_n, np.float16))
-    if mode == MODE_INT8:
-        return _pack_int8_bt(_to_numpy_contiguous(q_weight_kt_by_n, np.int8))
-    if mode == MODE_INT4:
-        return _pack_int4_bt(_to_numpy_contiguous(q_weight_kt_by_n, np.int8))
-    if mode == MODE_FP32:
-        return _to_numpy_contiguous(q_weight_kt_by_n, np.float32)
-    raise ValueError(f"Unsupported mode: {mode}")
-
-
 def _quantize_and_pack_a_for_fpga(x_m_by_k: torch.Tensor, mode: int):
     """
     Quantize + pack activation matrix A(m, k) for accelerator input.
@@ -247,20 +76,15 @@ def _quantize_and_pack_a_for_fpga(x_m_by_k: torch.Tensor, mode: int):
     Returns:
       packed_a (np.ndarray), scale (float)
     """
-    if mode in (MODE_FP16, MODE_INT8, MODE_INT4) and CPP_TORCH_PTR_QUANT_PACKERS_AVAILABLE:
+    if mode in (MODE_FP16, MODE_INT8, MODE_INT4):
         x_f32 = _to_cpu_contiguous_f32_tensor(x_m_by_k)
         m, k = x_f32.shape
         packed_a, scale = accel_ip.quantize_pack_a_from_ptr(x_f32.data_ptr(), m, k, mode)
         return packed_a, float(scale)
 
-    if mode in (MODE_FP16, MODE_INT8, MODE_INT4) and CPP_QUANT_PACKERS_AVAILABLE:
-        x_np = _to_numpy_contiguous(x_m_by_k, np.float32)
-        packed_a, scale = accel_ip.quantize_pack_a(x_np, mode)
-        return packed_a, float(scale)
-
-    q_input, scale = quantize_tensor(x_m_by_k, mode)
-    packed_a = _pack_a_for_fpga(q_input, mode)
-    return packed_a, float(scale)
+    if mode == MODE_FP32:
+        return _to_numpy_contiguous(x_m_by_k, np.float32), 1.0
+    raise ValueError(f"Unsupported mode: {mode}")
 
 
 def _quantize_and_pack_bt_for_fpga(b_k_by_n: torch.Tensor, mode: int):
@@ -270,20 +94,15 @@ def _quantize_and_pack_bt_for_fpga(b_k_by_n: torch.Tensor, mode: int):
     Returns:
       packed_bt (np.ndarray), scale (float)
     """
-    if mode in (MODE_FP16, MODE_INT8, MODE_INT4) and CPP_TORCH_PTR_QUANT_PACKERS_AVAILABLE:
+    if mode in (MODE_FP16, MODE_INT8, MODE_INT4):
         b_f32 = _to_cpu_contiguous_f32_tensor(b_k_by_n)
         k, n = b_f32.shape
         packed_bt, scale = accel_ip.quantize_pack_bt_from_ptr(b_f32.data_ptr(), k, n, mode)
         return packed_bt, float(scale)
 
-    if mode in (MODE_FP16, MODE_INT8, MODE_INT4) and CPP_QUANT_PACKERS_AVAILABLE:
-        b_np = _to_numpy_contiguous(b_k_by_n, np.float32)
-        packed_bt, scale = accel_ip.quantize_pack_bt(b_np, mode)
-        return packed_bt, float(scale)
-
-    q_weight, scale = quantize_tensor(b_k_by_n, mode)
-    packed_bt = _pack_bt_for_fpga(q_weight, mode)
-    return packed_bt, float(scale)
+    if mode == MODE_FP32:
+        return _to_numpy_contiguous(b_k_by_n, np.float32), 1.0
+    raise ValueError(f"Unsupported mode: {mode}")
 
 
 def _prepare_packed_weight(weight_n_by_k: torch.Tensor, mode: int):
@@ -335,6 +154,24 @@ def _execute_mixed(accel, a_ptr, b_ptr, c_ptr, m, n, k, mode, a_size, b_size, c_
         )
 
 
+def _execute_mixed_bslot(accel, a_ptr, b_slot_id, c_ptr, m, n, k, mode, a_size, c_size):
+    """
+    Execute using a device-cached B slot (weight already loaded on device).
+    """
+    return accel_ip.xmmult_mixed_execute_bslot(
+        accel,
+        a_ptr,
+        b_slot_id,
+        c_ptr,
+        m,
+        n,
+        k,
+        mode,
+        a_size,
+        c_size,
+    )
+
+
 class FPGAMatMulFunction(Function):
     @staticmethod
     def forward(
@@ -347,6 +184,7 @@ class FPGAMatMulFunction(Function):
         packed_weight=None,
         scale_wt=None,
         verbose=False,
+        device_b_slot_id=-1,
     ):
         """
         input:  shape (m, k) or (B, S, k)
@@ -373,7 +211,9 @@ class FPGAMatMulFunction(Function):
             print(f"[FPGAMatMulFunction] m={m}, n={n}, k={k}")
 
         # Preprocess weight (prefer cached packed buffer from FPGALinear).
-        if packed_weight is None or scale_wt is None:
+        use_b_slot = device_b_slot_id is not None and device_b_slot_id >= 0
+
+        if scale_wt is None or (not use_b_slot and packed_weight is None):
             packed_weight, scale_wt = _prepare_packed_weight(weight, mode)
 
         # Quantize and pack input activation matrix A(m, k).
@@ -384,19 +224,33 @@ class FPGAMatMulFunction(Function):
         hw_output = torch.zeros((m, n), dtype=hw_output_dtype, device="cpu").contiguous()
 
         # Single accelerator call (no chunking).
-        _execute_mixed(
-            instance_ptr,
-            packed_input.ctypes.data,
-            packed_weight.ctypes.data,
-            hw_output.data_ptr(),
-            m,
-            n,
-            k,
-            mode,
-            packed_input.nbytes,
-            packed_weight.nbytes,
-            hw_output.nbytes,
-        )
+        if use_b_slot:
+            _execute_mixed_bslot(
+                instance_ptr,
+                packed_input.ctypes.data,
+                int(device_b_slot_id),
+                hw_output.data_ptr(),
+                m,
+                n,
+                k,
+                mode,
+                packed_input.nbytes,
+                hw_output.nbytes,
+            )
+        else:
+            _execute_mixed(
+                instance_ptr,
+                packed_input.ctypes.data,
+                packed_weight.ctypes.data,
+                hw_output.data_ptr(),
+                m,
+                n,
+                k,
+                mode,
+                packed_input.nbytes,
+                packed_weight.nbytes,
+                hw_output.nbytes,
+            )
 
         output = dequantize_tensor(hw_output, scale_in * scale_wt, mode)
         if bias is not None:
@@ -432,14 +286,76 @@ class FPGALinear(nn.Module):
         self._cached_weight_version = None
         self._cached_mode = None
 
+        self._device_b_slot_id = -1
+        self._device_b_slot_enabled = ENABLE_DEVICE_B_SLOT_CACHE and CPP_BSLOT_CACHE_AVAILABLE and self.mode != MODE_FP32
+        self._device_b_slot_loaded = False
+        self._device_b_slot_failed = False
+
         if ENABLE_WEIGHT_PACK_CACHE:
             self._get_weight_cache()
+        if self._device_b_slot_enabled:
+            self._ensure_device_b_slot()
+
+    def get_cache_status(self):
+        packed_weight_bytes = 0
+        if self._cached_packed_weight is not None:
+            packed_weight_bytes = int(self._cached_packed_weight.nbytes)
+        return {
+            "mode": int(self.mode),
+            "host_weight_cached": self._cached_packed_weight is not None,
+            "packed_weight_bytes": packed_weight_bytes,
+            "device_b_slot_enabled": bool(self._device_b_slot_enabled),
+            "device_b_slot_id": int(self._device_b_slot_id),
+            "device_b_slot_loaded": bool(self._device_b_slot_loaded),
+            "device_b_slot_failed": bool(self._device_b_slot_failed),
+        }
 
     def invalidate_weight_cache(self):
         self._cached_packed_weight = None
         self._cached_scale_wt = None
         self._cached_weight_version = None
         self._cached_mode = None
+        self._device_b_slot_loaded = False
+
+    def _ensure_device_b_slot(self):
+        """
+        Allocate and/or load the current layer's packed weight into a device-side B cache slot.
+        """
+        if not self._device_b_slot_enabled or self._device_b_slot_failed:
+            return False
+
+        packed_weight, _ = self._get_weight_cache()
+
+        if self._device_b_slot_id < 0:
+            slot_id = accel_ip.xmmult_mixed_bcache_alloc_slot(
+                self.instance_ptr,
+                int(packed_weight.nbytes),
+                DEVICE_B_SLOT_ALIGN,
+            )
+            if slot_id < 0:
+                self._device_b_slot_failed = True
+                if self.verbose:
+                    print(
+                        f"[FPGALinear] Failed to allocate B slot for layer "
+                        f"(mode={self.mode}, bytes={packed_weight.nbytes}); fallback to host B memcpy."
+                    )
+                return False
+            self._device_b_slot_id = int(slot_id)
+
+        rc = accel_ip.xmmult_mixed_bcache_load_slot(
+            self.instance_ptr,
+            int(self._device_b_slot_id),
+            int(packed_weight.ctypes.data),
+            int(packed_weight.nbytes),
+        )
+        if rc != 0:
+            self._device_b_slot_failed = True
+            if self.verbose:
+                print(f"[FPGALinear] Failed to load B slot {self._device_b_slot_id}; fallback to host B memcpy.")
+            return False
+
+        self._device_b_slot_loaded = True
+        return True
 
     def _get_weight_cache(self):
         if not ENABLE_WEIGHT_PACK_CACHE:
@@ -460,10 +376,19 @@ class FPGALinear(nn.Module):
         self._cached_scale_wt = scale_wt
         self._cached_weight_version = weight_version
         self._cached_mode = self.mode
+
+        # If the weight changes (unlikely during inference), reload the device B slot.
+        if self._device_b_slot_enabled and self._device_b_slot_id >= 0:
+            self._device_b_slot_loaded = False
+            self._ensure_device_b_slot()
+
         return packed_weight, scale_wt
 
     def forward(self, input):
         packed_weight, scale_wt = self._get_weight_cache()
+        if self._device_b_slot_enabled and not self._device_b_slot_loaded and not self._device_b_slot_failed:
+            self._ensure_device_b_slot()
+        device_b_slot_id = self._device_b_slot_id if self._device_b_slot_loaded else -1
         return FPGAMatMulFunction.apply(
             input,
             self.weight,
@@ -473,6 +398,7 @@ class FPGALinear(nn.Module):
             packed_weight,
             scale_wt,
             self.verbose,
+            device_b_slot_id,
         )
 
 
@@ -486,6 +412,9 @@ def replace_bert_layers(model, config_map, instance_ptr, path=""):
       instance_ptr: FPGA device handle
       path:        internal recursive path
     """
+    if path == "" and ENABLE_DEVICE_B_SLOT_CACHE and CPP_BSLOT_CACHE_AVAILABLE:
+        accel_ip.xmmult_mixed_bcache_reset(instance_ptr)
+
     for name, module in model.named_children():
         curr_path = f"{path}.{name}" if path else name
 
@@ -503,6 +432,28 @@ def replace_bert_layers(model, config_map, instance_ptr, path=""):
                 setattr(model, name, fpga_layer)
         else:
             replace_bert_layers(module, config_map, instance_ptr, curr_path)
+
+
+def get_device_bcache_stats(instance_ptr):
+    """
+    Return device-side B cache stats dict if supported, else None.
+    """
+    if not (ENABLE_DEVICE_B_SLOT_CACHE and CPP_BSLOT_CACHE_AVAILABLE and CPP_BSLOT_STATS_AVAILABLE):
+        return None
+    return dict(accel_ip.xmmult_mixed_bcache_stats(instance_ptr))
+
+
+def collect_fpga_layer_cache_status(model):
+    """
+    Collect per-layer FPGA cache/preload status for all FPGALinear modules.
+    """
+    rows = []
+    for name, module in model.named_modules():
+        if isinstance(module, FPGALinear):
+            status = module.get_cache_status()
+            status["layer"] = name
+            rows.append(status)
+    return rows
 
 # ================== Model Confidence Display ================== #
 def display_model_confidence(logits, device_name="Model"):

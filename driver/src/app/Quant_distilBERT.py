@@ -67,8 +67,10 @@ configure_hf_environment(MODEL_LOAD_MODE)
 
 from transformers import DistilBertForSequenceClassification, DistilBertTokenizer
 from tool import (
+    collect_fpga_layer_cache_status,
     compute_activation_scale,
     display_model_confidence,
+    get_device_bcache_stats,
     register_qkv_profiling_hooks,
     replace_bert_layers,
 )
@@ -220,6 +222,82 @@ def print_result_summary(cpu_logits, fpga_logits, cpu_time, fpga_time):
     print(f"Max |prob diff| : {max_prob_diff:.6f}")
 
 
+def _format_bytes(num_bytes: int) -> str:
+    if num_bytes < 1024:
+        return f"{num_bytes} B"
+    if num_bytes < 1024 ** 2:
+        return f"{num_bytes / 1024:.2f} KiB"
+    if num_bytes < 1024 ** 3:
+        return f"{num_bytes / (1024 ** 2):.2f} MiB"
+    return f"{num_bytes / (1024 ** 3):.2f} GiB"
+
+
+def print_fpga_bcache_report(model, accel_ptr):
+    """
+    Print per-layer B-slot preload status and global device B-cache usage.
+    """
+    rows = collect_fpga_layer_cache_status(model)
+    if not rows:
+        print("No FPGALinear layers found; skipping B-cache report.")
+        return
+
+    print("\n================== FPGA B Cache Report ==================")
+    ok_count = 0
+    fail_count = 0
+    disabled_count = 0
+
+    for row in rows:
+        layer = row["layer"]
+        slot_enabled = row["device_b_slot_enabled"]
+        slot_loaded = row["device_b_slot_loaded"]
+        slot_failed = row["device_b_slot_failed"]
+        slot_id = row["device_b_slot_id"]
+        packed_bytes = row["packed_weight_bytes"]
+        mode_name = MODE_NAME.get(row["mode"], str(row["mode"]))
+
+        if not slot_enabled:
+            status = "disabled"
+            disabled_count += 1
+        elif slot_loaded:
+            status = "preloaded"
+            ok_count += 1
+        elif slot_failed:
+            status = "failed->fallback"
+            fail_count += 1
+        else:
+            status = "not-loaded"
+            fail_count += 1
+
+        print(
+            f"{layer}: mode={mode_name}, status={status}, "
+            f"slot_id={slot_id}, packed_B={_format_bytes(packed_bytes)}"
+        )
+
+    print(
+        f"\nLayer preload summary: success={ok_count}, failed={fail_count}, disabled={disabled_count}, total={len(rows)}"
+    )
+
+    stats = get_device_bcache_stats(accel_ptr)
+    if stats is None:
+        print("Device B-cache stats: unavailable")
+        return
+
+    used_bytes = int(stats.get("used_bytes", 0))
+    capacity_bytes = int(stats.get("capacity_bytes", 0))
+    free_bytes = int(stats.get("free_bytes", 0))
+    slots_allocated = int(stats.get("slots_allocated", 0))
+    slots_loaded = int(stats.get("slots_loaded", 0))
+    max_slots = int(stats.get("max_slots", 0))
+    usage_pct = (100.0 * used_bytes / capacity_bytes) if capacity_bytes > 0 else 0.0
+
+    print(
+        "Device B-cache stats: "
+        f"slots={slots_loaded}/{slots_allocated}/{max_slots} (loaded/allocated/max), "
+        f"used={_format_bytes(used_bytes)} / { _format_bytes(capacity_bytes) } "
+        f"({usage_pct:.2f}%), free={_format_bytes(free_bytes)}"
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description="Quantized DistilBERT inference with FPGA linear replacement")
     parser.add_argument("--pci", type=str, required=True, help="PCI address of the FPGA device (e.g. 0000:d8:00.0)")
@@ -286,6 +364,7 @@ def main():
     if config_map:
         print(f"Replaced Layers: {len(config_map)}")
         replace_bert_layers(model, config_map, accel_ptr, path="")
+        print_fpga_bcache_report(model, accel_ptr)
     else:
         print("Skip FPGA replacement (config is empty).")
 

@@ -15,6 +15,12 @@ extern "C" {
     int xmmult_mixed_execute(XMmult_mixed *InstancePtr, const uintptr_t A, const uintptr_t B, uintptr_t C,
         const int M, const int N, const int K, const int mode,
         const size_t A_size, const size_t B_size, const size_t C_size);
+    int xmmult_mixed_bcache_reset(XMmult_mixed *InstancePtr);
+    int xmmult_mixed_bcache_alloc_slot(XMmult_mixed *InstancePtr, const size_t B_size, const size_t align);
+    int xmmult_mixed_bcache_load_slot(XMmult_mixed *InstancePtr, const int slot_id, const uintptr_t B, const size_t B_size);
+    int xmmult_mixed_execute_bslot(XMmult_mixed *InstancePtr, const uintptr_t A, const int slot_id, uintptr_t C,
+        const int M, const int N, const int K, const int mode,
+        const size_t A_size, const size_t C_size);
 }
 
 int say_hello() {
@@ -336,6 +342,31 @@ py::tuple quantize_pack_bt_from_ptr(uintptr_t ptr, ssize_t k, ssize_t n, int mod
     return quantize_pack_bt(view, mode);
 }
 
+py::dict xmmult_mixed_bcache_stats(XMmult_mixed *InstancePtr) {
+    if (InstancePtr == nullptr) {
+        throw std::runtime_error("InstancePtr is null");
+    }
+
+    int loaded_slots = 0;
+    for (int i = 0; i < InstancePtr->bcache_slot_count; ++i) {
+        if (InstancePtr->bcache_slot_loaded[i]) {
+            loaded_slots += 1;
+        }
+    }
+
+    py::dict d;
+    d["slots_allocated"] = InstancePtr->bcache_slot_count;
+    d["slots_loaded"] = loaded_slots;
+    d["used_bytes"] = py::int_(static_cast<unsigned long long>(InstancePtr->bcache_next_offset));
+    d["capacity_bytes"] = py::int_(static_cast<unsigned long long>(XMMULT_MIXED_BCACHE_CAPACITY_BYTES));
+    d["free_bytes"] = py::int_(static_cast<unsigned long long>(
+        XMMULT_MIXED_BCACHE_CAPACITY_BYTES > InstancePtr->bcache_next_offset
+            ? (XMMULT_MIXED_BCACHE_CAPACITY_BYTES - InstancePtr->bcache_next_offset)
+            : 0));
+    d["max_slots"] = XMMULT_MIXED_BCACHE_MAX_SLOTS;
+    return d;
+}
+
 py::array_t<uint32_t> pack_int8_a(py::array_t<int8_t, py::array::c_style | py::array::forcecast> a) {
     py::buffer_info in = a.request();
     require_2d(in, "A");
@@ -559,6 +590,12 @@ PYBIND11_MODULE(accel_ip, m) {
         "Initialize XMmult_mixed device",
         py::return_value_policy::reference);
     m.def("xmmult_mixed_execute", &xmmult_mixed_execute, "Execute XMmult_mixed operation");
+    m.def("xmmult_mixed_bcache_reset", &xmmult_mixed_bcache_reset, "Reset device-side B slot cache");
+    m.def("xmmult_mixed_bcache_alloc_slot", &xmmult_mixed_bcache_alloc_slot, py::arg("instance"), py::arg("b_size"), py::arg("align") = 64,
+          "Allocate a device-side B slot, returns slot_id or -1");
+    m.def("xmmult_mixed_bcache_load_slot", &xmmult_mixed_bcache_load_slot, "Load packed B into a device-side slot");
+    m.def("xmmult_mixed_execute_bslot", &xmmult_mixed_execute_bslot, "Execute XMmult_mixed using cached B slot");
+    m.def("xmmult_mixed_bcache_stats", &xmmult_mixed_bcache_stats, "Get device-side B slot cache stats");
     m.def("pack_int8_a", &pack_int8_a, "Pack INT8 matrix A(m, k) to uint32 words");
     m.def("pack_int8_bt", &pack_int8_bt, "Pack INT8 matrix B(k, n) in BT layout to uint32 words");
     m.def("pack_int4_a", &pack_int4_a, "Pack INT4 matrix A(m, k) to uint32 words");
