@@ -198,6 +198,23 @@ py::tuple quantize_pack_a(py::array_t<float, py::array::c_style | py::array::for
     throw std::runtime_error("quantize_pack_a supports only mode 0(FP16),1(INT8),2(INT4)");
 }
 
+py::tuple quantize_pack_a_from_ptr(uintptr_t ptr, ssize_t m, ssize_t k, int mode) {
+    if (ptr == 0) {
+        throw std::runtime_error("A pointer is null");
+    }
+    if (m <= 0 || k <= 0) {
+        throw std::runtime_error("A shape must be positive");
+    }
+
+    py::array_t<float> view(
+        {m, k},
+        {static_cast<ssize_t>(sizeof(float) * k), static_cast<ssize_t>(sizeof(float))},
+        reinterpret_cast<const float *>(ptr),
+        py::none()
+    );
+    return quantize_pack_a(view, mode);
+}
+
 py::tuple quantize_pack_bt(py::array_t<float, py::array::c_style | py::array::forcecast> b, int mode) {
     py::buffer_info in = b.request();
     require_2d(in, "B");
@@ -300,6 +317,23 @@ py::tuple quantize_pack_bt(py::array_t<float, py::array::c_style | py::array::fo
     }
 
     throw std::runtime_error("quantize_pack_bt supports only mode 0(FP16),1(INT8),2(INT4)");
+}
+
+py::tuple quantize_pack_bt_from_ptr(uintptr_t ptr, ssize_t k, ssize_t n, int mode) {
+    if (ptr == 0) {
+        throw std::runtime_error("B pointer is null");
+    }
+    if (k <= 0 || n <= 0) {
+        throw std::runtime_error("B shape must be positive");
+    }
+
+    py::array_t<float> view(
+        {k, n},
+        {static_cast<ssize_t>(sizeof(float) * n), static_cast<ssize_t>(sizeof(float))},
+        reinterpret_cast<const float *>(ptr),
+        py::none()
+    );
+    return quantize_pack_bt(view, mode);
 }
 
 py::array_t<uint32_t> pack_int8_a(py::array_t<int8_t, py::array::c_style | py::array::forcecast> a) {
@@ -533,4 +567,6 @@ PYBIND11_MODULE(accel_ip, m) {
     m.def("pack_fp16_bt", &pack_fp16_bt, "Pack FP16 matrix B(k, n) in BT layout to uint32 words");
     m.def("quantize_pack_a", &quantize_pack_a, "Quantize+pack A(m, k) for mode 0/1/2, returns (packed, scale)");
     m.def("quantize_pack_bt", &quantize_pack_bt, "Quantize+pack B(k, n) in BT layout for mode 0/1/2, returns (packed, scale)");
+    m.def("quantize_pack_a_from_ptr", &quantize_pack_a_from_ptr, "Quantize+pack A from float32 CPU pointer, returns (packed, scale)");
+    m.def("quantize_pack_bt_from_ptr", &quantize_pack_bt_from_ptr, "Quantize+pack B(k, n) BT from float32 CPU pointer, returns (packed, scale)");
 }
