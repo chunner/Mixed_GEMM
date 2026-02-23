@@ -14,8 +14,8 @@ MODEL_LOAD_MODE = "online"
 # In online mode, use HF mirror if needed.
 HF_ENDPOINT = "https://hf-mirror.com"
 
-# Profiling output (CPU profiler tables) can be noisy; keep it switchable.
-PROFILE_ENABLED = True
+# Profiling output is useful for debugging but significantly slows timing.
+PROFILE_ENABLED = False
 PROFILE_ROW_LIMIT = 10
 
 # DistilBERT has 6 transformer layers.
@@ -270,7 +270,8 @@ def main():
     inputs = tokenizer(args.text, return_tensors="pt")
 
     # Baseline CPU inference (before replacement).
-    register_qkv_profiling_hooks(model)
+    if PROFILE_ENABLED and not args.no_profile:
+        register_qkv_profiling_hooks(model)
     logits_cpu, cpu_time, _ = run_inference(
         model,
         inputs.input_ids,

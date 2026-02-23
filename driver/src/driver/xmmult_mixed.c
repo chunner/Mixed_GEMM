@@ -68,10 +68,19 @@ XMmult_mixed *xmmult_mixed_device_init(const char *pci_addr) {
 int xmmult_mixed_execute(XMmult_mixed *InstancePtr, const uintptr_t A, const uintptr_t B, const uintptr_t C,
     const int M, const int N, const int K, const int mode,
     const size_t A_size, const size_t B_size, const size_t C_size) {
+    // Avoid per-call logging in the hot path unless explicitly enabled.
+#ifdef XMMULT_MIXED_TRACE_EXECUTE
     info("xmmult_mixed_execute called with M=%d, N=%d, K=%d, mode=%d", M, N, K, mode);
-    // Copy data to device memory
-    memcpy((void *) InstancePtr->dma_A.virt, (void *) A, A_size);
-    memcpy((void *) InstancePtr->dma_B.virt, (void *) B, B_size);
+#endif
+
+    // Copy data to device memory.
+    // Passing A_size/B_size == 0 can be used by future callers to reuse the corresponding DMA buffer.
+    if (A_size > 0) {
+        memcpy((void *) InstancePtr->dma_A.virt, (void *) A, A_size);
+    }
+    if (B_size > 0) {
+        memcpy((void *) InstancePtr->dma_B.virt, (void *) B, B_size);
+    }
 
     // 1. Wait for Idle
     while (!XMmult_mixed_IsIdle(InstancePtr));
