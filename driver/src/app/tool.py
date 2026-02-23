@@ -34,6 +34,14 @@ CPP_QUANT_PACKERS_AVAILABLE = all(
     )
 )
 
+CPP_TORCH_PTR_QUANT_PACKERS_AVAILABLE = all(
+    hasattr(accel_ip, name)
+    for name in (
+        "quantize_pack_a_from_ptr",
+        "quantize_pack_bt_from_ptr",
+    )
+)
+
 
 # ================== Quantization Utilities ================== #
 def quantize_tensor(tensor, mode):
@@ -194,6 +202,20 @@ def _to_numpy_contiguous(tensor: torch.Tensor, dtype):
     return np.ascontiguousarray(tensor.detach().cpu().numpy().astype(dtype, copy=False))
 
 
+def _to_cpu_contiguous_f32_tensor(tensor: torch.Tensor) -> torch.Tensor:
+    """
+    Return a CPU contiguous float32 tensor suitable for passing to C++ via data_ptr().
+    """
+    t = tensor.detach()
+    if t.device.type != "cpu":
+        t = t.cpu()
+    if t.dtype != torch.float32:
+        t = t.float()
+    if not t.is_contiguous():
+        t = t.contiguous()
+    return t
+
+
 def _pack_a_for_fpga(q_tensor: torch.Tensor, mode: int) -> np.ndarray:
     if mode == MODE_FP16:
         return _pack_fp16_a(_to_numpy_contiguous(q_tensor, np.float16))
@@ -225,6 +247,12 @@ def _quantize_and_pack_a_for_fpga(x_m_by_k: torch.Tensor, mode: int):
     Returns:
       packed_a (np.ndarray), scale (float)
     """
+    if mode in (MODE_FP16, MODE_INT8, MODE_INT4) and CPP_TORCH_PTR_QUANT_PACKERS_AVAILABLE:
+        x_f32 = _to_cpu_contiguous_f32_tensor(x_m_by_k)
+        m, k = x_f32.shape
+        packed_a, scale = accel_ip.quantize_pack_a_from_ptr(x_f32.data_ptr(), m, k, mode)
+        return packed_a, float(scale)
+
     if mode in (MODE_FP16, MODE_INT8, MODE_INT4) and CPP_QUANT_PACKERS_AVAILABLE:
         x_np = _to_numpy_contiguous(x_m_by_k, np.float32)
         packed_a, scale = accel_ip.quantize_pack_a(x_np, mode)
@@ -242,6 +270,12 @@ def _quantize_and_pack_bt_for_fpga(b_k_by_n: torch.Tensor, mode: int):
     Returns:
       packed_bt (np.ndarray), scale (float)
     """
+    if mode in (MODE_FP16, MODE_INT8, MODE_INT4) and CPP_TORCH_PTR_QUANT_PACKERS_AVAILABLE:
+        b_f32 = _to_cpu_contiguous_f32_tensor(b_k_by_n)
+        k, n = b_f32.shape
+        packed_bt, scale = accel_ip.quantize_pack_bt_from_ptr(b_f32.data_ptr(), k, n, mode)
+        return packed_bt, float(scale)
+
     if mode in (MODE_FP16, MODE_INT8, MODE_INT4) and CPP_QUANT_PACKERS_AVAILABLE:
         b_np = _to_numpy_contiguous(b_k_by_n, np.float32)
         packed_bt, scale = accel_ip.quantize_pack_bt(b_np, mode)
