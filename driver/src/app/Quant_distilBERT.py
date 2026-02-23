@@ -3,9 +3,20 @@ import torch
 import time
 import os
 from torch.profiler import profile, ProfilerActivity
-# os.environ['HF_ENDPOINT'] = 'https://hf-mirror.com'
-os.environ['TRANSFORMERS_OFFLINE'] = '1'
-os.environ['HF_HUB_OFFLINE'] = '1'
+
+# ================== Model Load Mode Switch ==================
+# Options: "offline" / "online"
+MODEL_LOAD_MODE = "online"
+
+# Online mirror (used only in online mode)
+os.environ['HF_ENDPOINT'] = 'https://hf-mirror.com'
+if MODEL_LOAD_MODE == "offline":
+    os.environ['TRANSFORMERS_OFFLINE'] = '1'
+    os.environ['HF_HUB_OFFLINE'] = '1'
+else:
+    os.environ.pop('TRANSFORMERS_OFFLINE', None)
+    os.environ.pop('HF_HUB_OFFLINE', None)
+
 from transformers import DistilBertTokenizer, DistilBertForSequenceClassification
 from tool import replace_bert_layers, display_model_confidence, compute_activation_scale, register_qkv_profiling_hooks
 import argparse
@@ -24,10 +35,23 @@ pci_addr = args.pci
 accel_ptr = accel_ip.xmmult_mixed_device_init(pci_addr)
 
 # 1. Load and Quantize the Model
-# model_name = "distilbert-base-uncased-finetuned-sst-2-english" # distilBERT fine-tuned on SST-2 for sentiment classification (positive/negative)
-model_name = "/home/aihuachun/models/distilbert_sst2"
-tokenizer = DistilBertTokenizer.from_pretrained(model_name, local_files_only=True)
-model = DistilBertForSequenceClassification.from_pretrained(model_name, local_files_only=True)
+# ---- Offline loading (local path/cache only) ----
+offline_model_name = "/home/aihuachun/models/distilbert_sst2"
+
+# ---- Online loading (download from hub) ----
+online_model_name = "distilbert-base-uncased-finetuned-sst-2-english"  # distilBERT fine-tuned on SST-2
+
+if MODEL_LOAD_MODE == "offline":
+    print(f"[Model Load] Offline mode, model = {offline_model_name}")
+    tokenizer = DistilBertTokenizer.from_pretrained(offline_model_name, local_files_only=True)
+    model = DistilBertForSequenceClassification.from_pretrained(offline_model_name, local_files_only=True)
+elif MODEL_LOAD_MODE == "online":
+    print(f"[Model Load] Online mode, model = {online_model_name}")
+    tokenizer = DistilBertTokenizer.from_pretrained(online_model_name, local_files_only=False)
+    model = DistilBertForSequenceClassification.from_pretrained(online_model_name, local_files_only=False)
+else:
+    raise ValueError(f"Unsupported MODEL_LOAD_MODE: {MODEL_LOAD_MODE}")
+
 model.eval()
 
 # 2. Gather a Calibration Set of Activations to Compute a Global Activation Scale
@@ -232,7 +256,6 @@ print("Mixed-Precision FPGA Logits:", logits_mixed)
 # =================================== Compare Results
 display_model_confidence(logits_cpu, "Full-Precision CPU")
 display_model_confidence(logits_mixed, "Mixed-Precision FPGA")
-
 
 
 
