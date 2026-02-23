@@ -4,101 +4,279 @@ from torch.autograd import Function
 import torch.nn as nn
 import numpy as np
 from torch.profiler import profile, record_function, ProfilerActivity
-#================== Quantization Utilities =================#
+
+MODE_FP16 = 0
+MODE_INT8 = 1
+MODE_INT4 = 2
+MODE_FP32 = 3  # Python path keeps mode=3 as pass-through FP32.
+
+
+# ================== Quantization Utilities ================== #
 def quantize_tensor(tensor, mode):
     """
-    Quantize the input tensor based on the specified mode.
-    Mode: 0-Int8, 1-Int4, 2-FP16, 3-FP32
-    return quantized_tensor, scale
+    Quantize a tensor for the selected accelerator mode.
+
+    Mode mapping (aligned with Quant_distilBERT.py / performance_test.py):
+      0 = FP16
+      1 = INT8
+      2 = INT4
+      3 = FP32 pass-through (software-side fallback convention)
+
+    Returns:
+      (quantized_tensor, scale)
     """
-    if mode == 3: # FP32
-        return tensor.contiguous(), 1.0
-    elif mode == 2: # FP16
+    if mode == MODE_FP16:
         return tensor.half().contiguous(), 1.0
-    elif mode == 0: # Int8
+    if mode == MODE_INT8:
         abs_max = tensor.abs().max()
-        scale = 127.0 / abs_max
-        quantize_tensor = (tensor * scale).round().clamp(-128, 127).to(torch.int8)
-        return quantize_tensor.contiguous(), scale
-    elif mode == 1: # Int4
+        scale = 1.0 if abs_max == 0 else (127.0 / abs_max)
+        q_tensor = (tensor * scale).round().clamp(-128, 127).to(torch.int8)
+        return q_tensor.contiguous(), scale
+    if mode == MODE_INT4:
         abs_max = tensor.abs().max()
-        scale = 7.0 / abs_max
-        quantize_tensor = (tensor * scale).round().clamp(-8, 7).to(torch.int8)
-        return quantize_tensor.contiguous(), scale
+        scale = 1.0 if abs_max == 0 else (7.0 / abs_max)
+        q_tensor = (tensor * scale).round().clamp(-8, 7).to(torch.int8)
+        return q_tensor.contiguous(), scale
+    if mode == MODE_FP32:
+        return tensor.contiguous(), 1.0
+    raise ValueError(f"Unsupported mode: {mode}")
 
 def dequantize_tensor(tensor, scale, mode):
     """
     Dequantize the input tensor to FP32 based on the specified mode.
     """
-    if mode in [0, 1]: # Int8 or Int4
+    if mode in (MODE_INT8, MODE_INT4):
         return tensor.float() / scale
     return tensor.float()
+
+
+def _pack_int8_a(a_int8: np.ndarray) -> np.ndarray:
+    m, k = a_int8.shape
+    if k % 4 != 0:
+        raise ValueError(f"INT8 mode requires k % 4 == 0, got k={k}")
+    out = np.zeros((m * k + 3) // 4, dtype=np.uint32)
+    idx = 0
+    for i in range(m):
+        for kw in range(k // 4):
+            word = 0
+            base = kw * 4
+            for p in range(4):
+                v = int(a_int8[i, base + p]) & 0xFF
+                word |= v << (8 * p)
+            out[idx] = np.uint32(word)
+            idx += 1
+    return out
+
+
+def _pack_int8_bt(b_int8: np.ndarray) -> np.ndarray:
+    k, n = b_int8.shape
+    if k % 4 != 0:
+        raise ValueError(f"INT8 mode requires k % 4 == 0, got k={k}")
+    out = np.zeros((k * n + 3) // 4, dtype=np.uint32)
+    idx = 0
+    for j in range(n):
+        for kw in range(k // 4):
+            word = 0
+            base = kw * 4
+            for p in range(4):
+                v = int(b_int8[base + p, j]) & 0xFF
+                word |= v << (8 * p)
+            out[idx] = np.uint32(word)
+            idx += 1
+    return out
+
+
+def _pack_int4_a(a_int4: np.ndarray) -> np.ndarray:
+    m, k = a_int4.shape
+    if k % 8 != 0:
+        raise ValueError(f"INT4 mode requires k % 8 == 0, got k={k}")
+    out = np.zeros((m * k + 7) // 8, dtype=np.uint32)
+    idx = 0
+    for i in range(m):
+        for kw in range(k // 8):
+            word = 0
+            base = kw * 8
+            for p in range(8):
+                v = int(a_int4[i, base + p]) & 0xF
+                word |= v << (4 * p)
+            out[idx] = np.uint32(word)
+            idx += 1
+    return out
+
+
+def _pack_int4_bt(b_int4: np.ndarray) -> np.ndarray:
+    k, n = b_int4.shape
+    if k % 8 != 0:
+        raise ValueError(f"INT4 mode requires k % 8 == 0, got k={k}")
+    out = np.zeros((k * n + 7) // 8, dtype=np.uint32)
+    idx = 0
+    for j in range(n):
+        for kw in range(k // 8):
+            word = 0
+            base = kw * 8
+            for p in range(8):
+                v = int(b_int4[base + p, j]) & 0xF
+                word |= v << (4 * p)
+            out[idx] = np.uint32(word)
+            idx += 1
+    return out
+
+
+def _pack_fp16_a(a_fp16: np.ndarray) -> np.ndarray:
+    m, k = a_fp16.shape
+    if k % 2 != 0:
+        raise ValueError(f"FP16 mode requires k % 2 == 0, got k={k}")
+    out = np.zeros((m * k + 1) // 2, dtype=np.uint32)
+    bits = a_fp16.view(np.uint16)
+    idx = 0
+    for i in range(m):
+        for kw in range(k // 2):
+            lo = int(bits[i, kw * 2])
+            hi = int(bits[i, kw * 2 + 1])
+            out[idx] = np.uint32(lo | (hi << 16))
+            idx += 1
+    return out
+
+
+def _pack_fp16_bt(b_fp16: np.ndarray) -> np.ndarray:
+    k, n = b_fp16.shape
+    if k % 2 != 0:
+        raise ValueError(f"FP16 mode requires k % 2 == 0, got k={k}")
+    out = np.zeros((k * n + 1) // 2, dtype=np.uint32)
+    bits = b_fp16.view(np.uint16)
+    idx = 0
+    for j in range(n):
+        for kw in range(k // 2):
+            lo = int(bits[kw * 2, j])
+            hi = int(bits[kw * 2 + 1, j])
+            out[idx] = np.uint32(lo | (hi << 16))
+            idx += 1
+    return out
+
+
+def _to_numpy_contiguous(tensor: torch.Tensor, dtype):
+    return np.ascontiguousarray(tensor.detach().cpu().numpy().astype(dtype, copy=False))
+
+
+def _pack_a_for_fpga(q_tensor: torch.Tensor, mode: int) -> np.ndarray:
+    if mode == MODE_FP16:
+        return _pack_fp16_a(_to_numpy_contiguous(q_tensor, np.float16))
+    if mode == MODE_INT8:
+        return _pack_int8_a(_to_numpy_contiguous(q_tensor, np.int8))
+    if mode == MODE_INT4:
+        return _pack_int4_a(_to_numpy_contiguous(q_tensor, np.int8))
+    if mode == MODE_FP32:
+        return _to_numpy_contiguous(q_tensor, np.float32)
+    raise ValueError(f"Unsupported mode: {mode}")
+
+
+def _pack_bt_for_fpga(q_weight_kt_by_n: torch.Tensor, mode: int) -> np.ndarray:
+    if mode == MODE_FP16:
+        return _pack_fp16_bt(_to_numpy_contiguous(q_weight_kt_by_n, np.float16))
+    if mode == MODE_INT8:
+        return _pack_int8_bt(_to_numpy_contiguous(q_weight_kt_by_n, np.int8))
+    if mode == MODE_INT4:
+        return _pack_int4_bt(_to_numpy_contiguous(q_weight_kt_by_n, np.int8))
+    if mode == MODE_FP32:
+        return _to_numpy_contiguous(q_weight_kt_by_n, np.float32)
+    raise ValueError(f"Unsupported mode: {mode}")
+
+
+def _execute_mixed(accel, a_ptr, b_ptr, c_ptr, m, n, k, mode, a_size, b_size, c_size):
+    """
+    Call the Python binding for the mixed-precision GEMM accelerator.
+
+    Some bindings expose an extra `updateA` argument; support both signatures.
+    """
+    try:
+        return accel_ip.xmmult_mixed_execute(
+            accel,
+            a_ptr,
+            b_ptr,
+            c_ptr,
+            m,
+            n,
+            k,
+            mode,
+            1,  # updateA
+            a_size,
+            b_size,
+            c_size,
+        )
+    except TypeError:
+        return accel_ip.xmmult_mixed_execute(
+            accel,
+            a_ptr,
+            b_ptr,
+            c_ptr,
+            m,
+            n,
+            k,
+            mode,
+            a_size,
+            b_size,
+            c_size,
+        )
 
 
 class FPGAMatMulFunction(Function):
     @staticmethod
     def forward(ctx, input, weight, bias, instance_ptr, mode):
         """
-        input: may be 2D (N, D) or 3D (B, S, D). In case of 3D input,
-        the tensor is reshaped to 2D for matrix multiplication and then reshaped back.
-        weight: 2D tensor (M, K)
-        bias: 1D tensor (M,) or None
+        input:  shape (m, k) or (B, S, k)
+        weight: shape (n, k)  (PyTorch Linear stores weight as [out_features, in_features])
+        bias:   shape (n,) or None
         """
-        # 1. dimension handling
-        print("[FPGAMatMulFunction] : input shape:", input.shape, "weight shape:", weight.shape)
+        print(f"[FPGAMatMulFunction] input={tuple(input.shape)} weight={tuple(weight.shape)} mode={mode}")
+
+        # Flatten 3D activations to a 2D matrix for GEMM and restore shape later.
         orig_shape = input.shape
         if input.dim() == 3:
-            B, S, D = input.shape 
-            input_flat = input.reshape(B * S, D)
+            batch_size, seq_len, in_features = input.shape
+            input_flat = input.reshape(batch_size * seq_len, in_features)
         else:
             input_flat = input
 
-        # Unify with test.py convention: A(m, k) * B(k, n) = C(m, n)
+        # GEMM convention used by test code and accelerator:
+        # A(m, k) * B(k, n) = C(m, n)
         m = input_flat.shape[0]
         k = input_flat.shape[1]
         n = weight.shape[0]
-        print("m:", m, "n:", n, "k:", k)
+        print(f"[FPGAMatMulFunction] m={m}, n={n}, k={k}")
 
-        # 2. quantize weight
-        weight_T = weight.t().contiguous() # [n, k] -> [k, n]
-        q_weight, scale_wt = quantize_tensor(weight_T, mode)
+        # Preprocess weight once: transpose to [k, n], quantize, then pack as B^T layout.
+        weight_t = weight.t().contiguous()
+        q_weight, scale_wt = quantize_tensor(weight_t, mode)
+        packed_weight = _pack_bt_for_fpga(q_weight, mode)
 
-        # 3. config output tensor
-        final_dtype = torch.float32
-        final_output = torch.zeros((m, n), dtype=final_dtype, device='cpu')
-        hw_output_dtype = torch.int32 if mode in [0, 1] else torch.float32
+        # Quantize and pack input activation matrix A(m, k).
+        q_input, scale_in = quantize_tensor(input_flat, mode)
+        packed_input = _pack_a_for_fpga(q_input, mode)
 
-        # 4. FPGA matmul
-        MAX_HW_M = 64
-        for start_row in range(0, m, MAX_HW_M):
-            end_row = min(start_row + MAX_HW_M, m)
-            current_chunk_m = end_row - start_row
+        # Hardware output dtype depends on accumulation precision.
+        hw_output_dtype = torch.int32 if mode in (MODE_INT8, MODE_INT4) else torch.float32
+        hw_output = torch.zeros((m, n), dtype=hw_output_dtype, device="cpu").contiguous()
 
-            input_chunk = input_flat[start_row:end_row, :] # [current_chunk_m, k]
-            q_input_chunk , scale_in = quantize_tensor(input_chunk, mode)
-            output_chunk = torch.zeros((current_chunk_m, n), dtype=hw_output_dtype, device='cpu').contiguous()
+        # Single accelerator call (no chunking).
+        _execute_mixed(
+            instance_ptr,
+            packed_input.ctypes.data,
+            packed_weight.ctypes.data,
+            hw_output.data_ptr(),
+            m,
+            n,
+            k,
+            mode,
+            packed_input.nbytes,
+            packed_weight.nbytes,
+            hw_output.nbytes,
+        )
 
-            accel_ip.xmmult_mixed_execute(
-                instance_ptr,
-                q_input_chunk.data_ptr(),
-                q_weight.data_ptr(),
-                output_chunk.data_ptr(),
-                current_chunk_m,
-                n,
-                k,
-                mode,
-                # 1, # updateA
-                q_input_chunk.nbytes,
-                q_weight.nbytes,
-                output_chunk.nbytes
-            )
-            output_chunk = dequantize_tensor(output_chunk, scale_in * scale_wt, mode)
-            final_output[start_row:end_row, :] = output_chunk
+        output = dequantize_tensor(hw_output, scale_in * scale_wt, mode)
         if bias is not None:
-            final_output += bias.unsqueeze(0)
-        final_output = final_output.view(*orig_shape[:-1], n)
-        
-        return final_output 
+            output += bias.unsqueeze(0)
+        output = output.view(*orig_shape[:-1], n)
+        return output
 
     @staticmethod
     def backward(ctx, grad_output):
@@ -111,55 +289,55 @@ class FPGALinear(nn.Module):
         self.in_features = original_linear.in_features
         self.out_features = original_linear.out_features
 
-        # copy weights and bias
+        # Copy weights/bias from the original nn.Linear module.
         self.weight = nn.Parameter(original_linear.weight.data.clone())
         if original_linear.bias is not None:
             self.bias = nn.Parameter(original_linear.bias.data.clone())
         else:
-            self.register_parameter('bias', None)
+            self.register_parameter("bias", None)
 
         self.mode = mode
-        self.instace_ptr = instance_ptr
-        
+        self.instance_ptr = instance_ptr
+
     def forward(self, input):
         return FPGAMatMulFunction.apply(
             input,
             self.weight,
             self.bias,
-            self.instace_ptr,
-            self.mode
+            self.instance_ptr,
+            self.mode,
         )
 
 
-def replace_bert_layers(model, config_map, instance_ptr, path=''):
+def replace_bert_layers(model, config_map, instance_ptr, path=""):
     """
-    递归遍历模型，替换 Linear 层
-    config_map: 字典，key 是层名称(regex或全名), value 是 mode (int)
+    Recursively replace `nn.Linear` layers with `FPGALinear`.
+
+    Args:
+      model:       root model/module
+      config_map:  dict[layer_name_substring -> mode]
+      instance_ptr: FPGA device handle
+      path:        internal recursive path
     """
     for name, module in model.named_children():
         curr_path = f"{path}.{name}" if path else name
-        
+
         if isinstance(module, nn.Linear):
-            # 确定当前层应该用什么精度
-            # 默认 FP32 (Mode 3)，如果在 config_map 里则覆盖
-            selected_mode = 3 
-            for layer_key, mode in config_map.items():
+            # Default to mode=3 (pass-through / no FPGA replacement).
+            selected_mode = MODE_FP32
+            for layer_key, cfg_mode in config_map.items():
                 if layer_key in curr_path:
-                    selected_mode = mode
+                    selected_mode = cfg_mode
                     break
-            
-            # 只有当非 FP32 或显式要求加速时才替换
-            if selected_mode != 3: 
-                if True:
-                    print(f"Replacing {curr_path} with FPGA Mode {selected_mode}")
-                    fpga_layer = FPGALinear(module, selected_mode, instance_ptr)
-                    setattr(model, name, fpga_layer)
-        
+
+            if selected_mode != MODE_FP32:
+                print(f"Replacing {curr_path} with FPGA mode {selected_mode}")
+                fpga_layer = FPGALinear(module, selected_mode, instance_ptr)
+                setattr(model, name, fpga_layer)
         else:
-            # 递归处理子模块 (如 Attention 块内部)
             replace_bert_layers(module, config_map, instance_ptr, curr_path)
 
-#================== Model Confidence Display =================#
+# ================== Model Confidence Display ================== #
 def display_model_confidence(logits, device_name="Model"):
     """
     Converts logits to probabilities and prints a user-friendly confidence message.
