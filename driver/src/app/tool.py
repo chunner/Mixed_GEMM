@@ -26,6 +26,14 @@ CPP_PACKERS_AVAILABLE = all(
     )
 )
 
+CPP_QUANT_PACKERS_AVAILABLE = all(
+    hasattr(accel_ip, name)
+    for name in (
+        "quantize_pack_a",
+        "quantize_pack_bt",
+    )
+)
+
 
 # ================== Quantization Utilities ================== #
 def quantize_tensor(tensor, mode):
@@ -210,6 +218,40 @@ def _pack_bt_for_fpga(q_weight_kt_by_n: torch.Tensor, mode: int) -> np.ndarray:
     raise ValueError(f"Unsupported mode: {mode}")
 
 
+def _quantize_and_pack_a_for_fpga(x_m_by_k: torch.Tensor, mode: int):
+    """
+    Quantize + pack activation matrix A(m, k) for accelerator input.
+
+    Returns:
+      packed_a (np.ndarray), scale (float)
+    """
+    if mode in (MODE_FP16, MODE_INT8, MODE_INT4) and CPP_QUANT_PACKERS_AVAILABLE:
+        x_np = _to_numpy_contiguous(x_m_by_k, np.float32)
+        packed_a, scale = accel_ip.quantize_pack_a(x_np, mode)
+        return packed_a, float(scale)
+
+    q_input, scale = quantize_tensor(x_m_by_k, mode)
+    packed_a = _pack_a_for_fpga(q_input, mode)
+    return packed_a, float(scale)
+
+
+def _quantize_and_pack_bt_for_fpga(b_k_by_n: torch.Tensor, mode: int):
+    """
+    Quantize + pack weight matrix B(k, n) in accelerator BT layout.
+
+    Returns:
+      packed_bt (np.ndarray), scale (float)
+    """
+    if mode in (MODE_FP16, MODE_INT8, MODE_INT4) and CPP_QUANT_PACKERS_AVAILABLE:
+        b_np = _to_numpy_contiguous(b_k_by_n, np.float32)
+        packed_bt, scale = accel_ip.quantize_pack_bt(b_np, mode)
+        return packed_bt, float(scale)
+
+    q_weight, scale = quantize_tensor(b_k_by_n, mode)
+    packed_bt = _pack_bt_for_fpga(q_weight, mode)
+    return packed_bt, float(scale)
+
+
 def _prepare_packed_weight(weight_n_by_k: torch.Tensor, mode: int):
     """
     Convert PyTorch Linear weight [n, k] into accelerator-ready packed B^T layout.
@@ -218,8 +260,7 @@ def _prepare_packed_weight(weight_n_by_k: torch.Tensor, mode: int):
       packed_weight (np.ndarray), scale_wt (float)
     """
     weight_t = weight_n_by_k.t().contiguous()  # [n, k] -> [k, n]
-    q_weight, scale_wt = quantize_tensor(weight_t, mode)
-    packed_weight = _pack_bt_for_fpga(q_weight, mode)
+    packed_weight, scale_wt = _quantize_and_pack_bt_for_fpga(weight_t, mode)
     return packed_weight, scale_wt
 
 
@@ -302,8 +343,7 @@ class FPGAMatMulFunction(Function):
             packed_weight, scale_wt = _prepare_packed_weight(weight, mode)
 
         # Quantize and pack input activation matrix A(m, k).
-        q_input, scale_in = quantize_tensor(input_flat, mode)
-        packed_input = _pack_a_for_fpga(q_input, mode)
+        packed_input, scale_in = _quantize_and_pack_a_for_fpga(input_flat, mode)
 
         # Hardware output dtype depends on accumulation precision.
         hw_output_dtype = torch.int32 if mode in (MODE_INT8, MODE_INT4) else torch.float32
