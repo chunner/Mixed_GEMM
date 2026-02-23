@@ -14,6 +14,18 @@ MODE_FP32 = 3  # Python path keeps mode=3 as pass-through FP32.
 FPGA_VERBOSE = False
 ENABLE_WEIGHT_PACK_CACHE = True
 
+CPP_PACKERS_AVAILABLE = all(
+    hasattr(accel_ip, name)
+    for name in (
+        "pack_int8_a",
+        "pack_int8_bt",
+        "pack_int4_a",
+        "pack_int4_bt",
+        "pack_fp16_a",
+        "pack_fp16_bt",
+    )
+)
+
 
 # ================== Quantization Utilities ================== #
 def quantize_tensor(tensor, mode):
@@ -55,6 +67,8 @@ def dequantize_tensor(tensor, scale, mode):
 
 
 def _pack_int8_a(a_int8: np.ndarray) -> np.ndarray:
+    if CPP_PACKERS_AVAILABLE:
+        return accel_ip.pack_int8_a(a_int8)
     m, k = a_int8.shape
     if k % 4 != 0:
         raise ValueError(f"INT8 mode requires k % 4 == 0, got k={k}")
@@ -73,6 +87,8 @@ def _pack_int8_a(a_int8: np.ndarray) -> np.ndarray:
 
 
 def _pack_int8_bt(b_int8: np.ndarray) -> np.ndarray:
+    if CPP_PACKERS_AVAILABLE:
+        return accel_ip.pack_int8_bt(b_int8)
     k, n = b_int8.shape
     if k % 4 != 0:
         raise ValueError(f"INT8 mode requires k % 4 == 0, got k={k}")
@@ -91,6 +107,8 @@ def _pack_int8_bt(b_int8: np.ndarray) -> np.ndarray:
 
 
 def _pack_int4_a(a_int4: np.ndarray) -> np.ndarray:
+    if CPP_PACKERS_AVAILABLE:
+        return accel_ip.pack_int4_a(a_int4)
     m, k = a_int4.shape
     if k % 8 != 0:
         raise ValueError(f"INT4 mode requires k % 8 == 0, got k={k}")
@@ -109,6 +127,8 @@ def _pack_int4_a(a_int4: np.ndarray) -> np.ndarray:
 
 
 def _pack_int4_bt(b_int4: np.ndarray) -> np.ndarray:
+    if CPP_PACKERS_AVAILABLE:
+        return accel_ip.pack_int4_bt(b_int4)
     k, n = b_int4.shape
     if k % 8 != 0:
         raise ValueError(f"INT4 mode requires k % 8 == 0, got k={k}")
@@ -127,6 +147,8 @@ def _pack_int4_bt(b_int4: np.ndarray) -> np.ndarray:
 
 
 def _pack_fp16_a(a_fp16: np.ndarray) -> np.ndarray:
+    if CPP_PACKERS_AVAILABLE:
+        return accel_ip.pack_fp16_a(a_fp16)
     m, k = a_fp16.shape
     if k % 2 != 0:
         raise ValueError(f"FP16 mode requires k % 2 == 0, got k={k}")
@@ -143,6 +165,8 @@ def _pack_fp16_a(a_fp16: np.ndarray) -> np.ndarray:
 
 
 def _pack_fp16_bt(b_fp16: np.ndarray) -> np.ndarray:
+    if CPP_PACKERS_AVAILABLE:
+        return accel_ip.pack_fp16_bt(b_fp16)
     k, n = b_fp16.shape
     if k % 2 != 0:
         raise ValueError(f"FP16 mode requires k % 2 == 0, got k={k}")
