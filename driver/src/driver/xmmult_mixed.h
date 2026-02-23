@@ -33,6 +33,12 @@ extern "C" {
 #include "xmmult_mixed_hw.h"
 #include "memory.h"
 
+// Device-side B cache configuration (host DMA memory, no HLS changes required).
+// DistilBERT all transformer linear weights typically fit well within this range in INT8/INT4,
+// and FP16 usually fits with headroom as well.
+#define XMMULT_MIXED_BCACHE_MAX_SLOTS 512
+#define XMMULT_MIXED_BCACHE_CAPACITY_BYTES (256UL * 1024UL * 1024UL)
+
 /**************************** Type Definitions ******************************/
 #ifdef __linux__
     typedef uint8_t u8;
@@ -59,7 +65,13 @@ extern "C" {
         u32 IsReady;
         struct dma_memory dma_A;
         struct dma_memory dma_B;
+        struct dma_memory dma_B_cache;
         struct dma_memory dma_C;
+        size_t bcache_next_offset;
+        int bcache_slot_count;
+        size_t bcache_slot_offset[XMMULT_MIXED_BCACHE_MAX_SLOTS];
+        size_t bcache_slot_size[XMMULT_MIXED_BCACHE_MAX_SLOTS];
+        u8 bcache_slot_loaded[XMMULT_MIXED_BCACHE_MAX_SLOTS];
     } XMmult_mixed;
 
     typedef u32 word_type;
@@ -135,6 +147,12 @@ extern "C" {
     int xmmult_mixed_execute(XMmult_mixed *InstancePtr, const uintptr_t A, const uintptr_t B, const uintptr_t C,
         const int M, const int N, const int K, const int mode,
         const size_t A_size, const size_t B_size, const size_t C_size);
+    int xmmult_mixed_bcache_reset(XMmult_mixed *InstancePtr);
+    int xmmult_mixed_bcache_alloc_slot(XMmult_mixed *InstancePtr, const size_t B_size, const size_t align);
+    int xmmult_mixed_bcache_load_slot(XMmult_mixed *InstancePtr, const int slot_id, const uintptr_t B, const size_t B_size);
+    int xmmult_mixed_execute_bslot(XMmult_mixed *InstancePtr, const uintptr_t A, const int slot_id, const uintptr_t C,
+        const int M, const int N, const int K, const int mode,
+        const size_t A_size, const size_t C_size);
 
 #ifdef __cplusplus
 }
