@@ -423,6 +423,7 @@ acc_deploy:
     - cd app
     # - python3 matmul.py --pci 0000:$device_address --m 64 --n 768 --k 3072 --mode all --torch-input numpy
     - python3 Quant_distilBERT.py --pci 0000:$device_address --config all_int8 
+    - python3 Quant_GPT2.py --pci 0000:$device_address --config all_int8  --load-mode online --text "The FPGA accelerator is"
 
   dependencies:
     - mmult_reuse_hw

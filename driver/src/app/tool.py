@@ -5,6 +5,11 @@ import torch.nn as nn
 import numpy as np
 from torch.profiler import profile, record_function, ProfilerActivity
 
+try:
+    from transformers.pytorch_utils import Conv1D as HFConv1D
+except Exception:
+    HFConv1D = None
+
 MODE_FP16 = 0
 MODE_INT8 = 1
 MODE_INT4 = 2
@@ -39,6 +44,18 @@ CPP_BSLOT_CACHE_AVAILABLE = all(
     )
 )
 CPP_BSLOT_STATS_AVAILABLE = hasattr(accel_ip, "xmmult_mixed_bcache_stats")
+
+
+def _select_mode_for_path(curr_path, config_map):
+    """
+    Match a module path against the config map using substring matching.
+    """
+    selected_mode = MODE_FP32
+    for layer_key, cfg_mode in config_map.items():
+        if layer_key in curr_path:
+            selected_mode = cfg_mode
+            break
+    return selected_mode
 
 
 # ================== Quantization Utilities ================== #
@@ -402,7 +419,52 @@ class FPGALinear(nn.Module):
         )
 
 
-def replace_bert_layers(model, config_map, instance_ptr, path=""):
+def convert_hf_conv1d_to_linear(model, path="", verbose=True):
+    """
+    Recursively convert Hugging Face `Conv1D` modules (used by GPT-2) to `nn.Linear`.
+
+    HF Conv1D stores weight as [in_features, out_features], while nn.Linear stores
+    it as [out_features, in_features]. This conversion preserves forward behavior.
+
+    Returns:
+      int: number of converted modules
+    """
+    if HFConv1D is None:
+        return 0
+
+    converted = 0
+    for name, module in model.named_children():
+        curr_path = f"{path}.{name}" if path else name
+
+        if isinstance(module, HFConv1D):
+            in_features, out_features = module.weight.shape
+            linear = nn.Linear(
+                int(in_features),
+                int(out_features),
+                bias=(module.bias is not None),
+            ).to(device=module.weight.device, dtype=module.weight.dtype)
+
+            with torch.no_grad():
+                linear.weight.copy_(module.weight.data.t().contiguous())
+                if module.bias is not None:
+                    linear.bias.copy_(module.bias.data)
+
+            linear.train(module.training)
+            setattr(model, name, linear)
+            converted += 1
+
+            if verbose:
+                print(
+                    f"Converted {curr_path} from HF Conv1D to nn.Linear "
+                    f"({in_features} -> {out_features})"
+                )
+        else:
+            converted += convert_hf_conv1d_to_linear(module, curr_path, verbose=verbose)
+
+    return converted
+
+
+def replace_linear_layers(model, config_map, instance_ptr, path=""):
     """
     Recursively replace `nn.Linear` layers with `FPGALinear`.
 
@@ -420,18 +482,21 @@ def replace_bert_layers(model, config_map, instance_ptr, path=""):
 
         if isinstance(module, nn.Linear):
             # Default to mode=3 (pass-through / no FPGA replacement).
-            selected_mode = MODE_FP32
-            for layer_key, cfg_mode in config_map.items():
-                if layer_key in curr_path:
-                    selected_mode = cfg_mode
-                    break
+            selected_mode = _select_mode_for_path(curr_path, config_map)
 
             if selected_mode != MODE_FP32:
                 print(f"Replacing {curr_path} with FPGA mode {selected_mode}")
                 fpga_layer = FPGALinear(module, selected_mode, instance_ptr)
                 setattr(model, name, fpga_layer)
         else:
-            replace_bert_layers(module, config_map, instance_ptr, curr_path)
+            replace_linear_layers(module, config_map, instance_ptr, curr_path)
+
+
+def replace_bert_layers(model, config_map, instance_ptr, path=""):
+    """
+    Backward-compatible alias. Prefer `replace_linear_layers` for new code.
+    """
+    return replace_linear_layers(model, config_map, instance_ptr, path)
 
 
 def get_device_bcache_stats(instance_ptr):
