@@ -33,9 +33,14 @@ MODE_NAME = {
     MODE_INT4: "INT4",
     MODE_INT32: "INT32",
 }
+MODE_BITS = {
+    MODE_FP16: 16,
+    MODE_INT8: 8,
+    MODE_INT4: 4,
+}
 
 # Choose a preset config here for quick switching.
-# Options: "all_fp16", "all_int8", "all_int4", "none", "custom"
+# Options: "all_fp16", "all_int8", "all_int4", "none", "custom", "hawq_ilp"
 CONFIG_PRESET = "all_fp16"
 
 # Offline/online model source
@@ -65,6 +70,7 @@ def configure_hf_environment(load_mode: str):
 
 configure_hf_environment(MODEL_LOAD_MODE)
 
+from hawq_ilp import collect_linear_layer_specs, solve_hawq_ilp_from_layer_specs
 from transformers import DistilBertForSequenceClassification, DistilBertTokenizer
 from tool import (
     collect_fpga_layer_cache_status,
@@ -305,7 +311,7 @@ def main():
         "--config",
         type=str,
         default=CONFIG_PRESET,
-        choices=["all_fp16", "all_int8", "all_int4", "none", "custom"],
+        choices=["all_fp16", "all_int8", "all_int4", "none", "custom", "hawq_ilp"],
         help="FPGA replacement config preset",
     )
     parser.add_argument(
@@ -325,6 +331,34 @@ def main():
         type=str,
         default=TEST_SENTENCE,
         help="Input sentence for inference",
+    )
+    parser.add_argument(
+        "--hawq-metrics-json",
+        type=str,
+        default=None,
+        help=(
+            "Path to per-layer HAWQ metrics JSON. Required when --config=hawq_ilp. "
+            "Supports per-mode `score/scores` or (`hessian_trace` + `delta`) format."
+        ),
+    )
+    parser.add_argument(
+        "--hawq-budget",
+        type=float,
+        default=None,
+        help="ILP budget limit used when --config=hawq_ilp (unit depends on --hawq-budget-kind).",
+    )
+    parser.add_argument(
+        "--hawq-budget-kind",
+        type=str,
+        default="latency_proxy",
+        choices=["weight_bytes", "bitops", "latency_proxy"],
+        help="Budget/cost type for HAWQ ILP.",
+    )
+    parser.add_argument(
+        "--hawq-latency-proxy-coeffs",
+        type=str,
+        default="FP16=1.0,INT8=0.65,INT4=0.45",
+        help="Latency proxy coefficients used when --hawq-budget-kind=latency_proxy.",
     )
     args = parser.parse_args()
 
@@ -347,6 +381,28 @@ def main():
     print(f"\nInput = '{args.text}'")
     inputs = tokenizer(args.text, return_tensors="pt")
 
+    if args.config == "hawq_ilp":
+        layer_specs = collect_linear_layer_specs(
+            model=model,
+            layer_suffixes=LAYER_SUFFIXES,
+            batch_size=int(inputs.input_ids.shape[0]),
+            seq_len=int(inputs.input_ids.shape[1]),
+        )
+        hawq_solution = solve_hawq_ilp_from_layer_specs(
+            layer_specs=layer_specs,
+            hawq_metrics_json=args.hawq_metrics_json,
+            budget=args.hawq_budget,
+            budget_kind=args.hawq_budget_kind,
+            latency_proxy_coeffs_spec=args.hawq_latency_proxy_coeffs,
+            search_modes=(MODE_FP16, MODE_INT8, MODE_INT4),
+            mode_name_map=MODE_NAME,
+            mode_bits_map=MODE_BITS,
+            summary_title="HAWQ-V3 ILP Search",
+        )
+        config_map = dict(hawq_solution["selected_modes"])
+    else:
+        config_map = get_config_map(args.config)
+
     # Baseline CPU inference (before replacement).
     if PROFILE_ENABLED and not args.no_profile:
         register_qkv_profiling_hooks(model)
@@ -358,7 +414,6 @@ def main():
     )
 
     # Build and apply FPGA layer replacement config.
-    config_map = get_config_map(args.config)
     print("\n================== FPGA Config ==================")
     print(f"Preset Summary: {summarize_config(config_map)}")
     if config_map:
