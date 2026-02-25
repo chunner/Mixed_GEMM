@@ -202,6 +202,17 @@ def compute_output_drift_score(
             val = torch.mean(torch.abs(p - q)).item()
         else:
             raise ValueError(f"Unsupported score metric: {metric}")
+        # All supported metrics here are non-negative in theory. Tiny negative
+        # values can appear from floating-point roundoff (commonly with KL).
+        if val < 0.0:
+            if val >= -1e-6:
+                val = 0.0
+            else:
+                print(
+                    f"[WARN] Negative score ({val:.6e}) for metric={metric}; "
+                    "clamping to 0.0. Check numeric stability / calibration data."
+                )
+                val = 0.0
         values.append(float(val))
 
     return float(sum(values) / max(len(values), 1))
