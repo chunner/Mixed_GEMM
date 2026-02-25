@@ -381,7 +381,7 @@ def solve_hawq_ilp_from_layer_specs(
         print(f"Objective Score: {solution['objective_score']}")
         print(f"Layers Searched: {len(layer_candidates)}")
         print("Top assignments (first 12 layers):")
-        for row in solution["rows"][:12]:
+        for row in solution["rows"][:]:
             print(
                 f"  {row['name']}: {row['mode_name']}, "
                 f"score={row['score']:.6e}, cost={row['cost']:.3f}"
