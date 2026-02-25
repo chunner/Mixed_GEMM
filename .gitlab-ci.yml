@@ -13,7 +13,7 @@ stages:
 variables:
     GIT_DEPTH: "1"
     GIT_STRATEGY: clone
-    # PIP_BREAK_SYSTEM_PACKAGES: "1"
+    PIP_BREAK_SYSTEM_PACKAGES: "1"
 
 workflow:
   rules:
@@ -422,7 +422,7 @@ acc_deploy:
     - cd ../src
     - bash build_pylib.sh
     - cd app
-    # - python3 -m pip install --no-cache-dir pulp
+    - python3 -m pip install --no-cache-dir datasets
     # - python3 matmul.py --pci 0000:$device_address --m 64 --n 768 --k 3072 --mode all --torch-input numpy
     # - python3 gen_hawq_metrics_distilbert.py 
     #   --load-mode online 
