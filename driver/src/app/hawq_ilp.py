@@ -374,6 +374,20 @@ def solve_hawq_ilp_from_layer_specs(
     )
 
     if print_summary:
+        latency_proxy_totals = {}
+        for mode in search_modes:
+            mode_int = int(mode)
+            latency_proxy_totals[mode_int] = sum(
+                _estimate_hawq_cost(
+                    spec,
+                    mode_int,
+                    budget_kind="latency_proxy",
+                    mode_bits_map=mode_bits_map,
+                    latency_proxy_coeffs=latency_coeffs,
+                )
+                for spec in layer_specs
+            )
+
         print(f"\n================== {summary_title} ==================")
         print(f"Budget Kind    : {budget_kind}")
         print(f"Budget Limit   : {float(budget)}")
