@@ -71,6 +71,13 @@ def configure_hf_environment(load_mode: str):
 configure_hf_environment(MODEL_LOAD_MODE)
 
 from hawq_ilp import collect_linear_layer_specs, solve_hawq_ilp_from_layer_specs
+from hf_dataset_eval import (
+    collect_calibration_sentences,
+    evaluate_text_classification_dataset,
+    load_text_classification_dataset,
+    print_text_classification_eval_comparison,
+    print_text_classification_eval_summary,
+)
 from transformers import BertForSequenceClassification, BertTokenizer
 from tool import (
     collect_fpga_layer_cache_status,
@@ -357,7 +364,49 @@ def main():
         "--text",
         type=str,
         default=TEST_SENTENCE,
-        help="Input sentence for inference",
+        help="Input sentence for single-sample inference (used when --eval-mode=single)",
+    )
+    parser.add_argument(
+        "--eval-mode",
+        type=str,
+        default="dataset",
+        choices=["dataset", "single"],
+        help="Use HF datasets batch evaluation or a single input sentence.",
+    )
+    parser.add_argument("--dataset-name", type=str, default="glue", help="HF datasets dataset name")
+    parser.add_argument("--dataset-config", type=str, default="sst2", help="HF datasets config/subset name")
+    parser.add_argument("--dataset-split", type=str, default="validation", help="HF datasets split")
+    parser.add_argument(
+        "--dataset-text-column",
+        type=str,
+        default=None,
+        help="Text column name (auto-infer if omitted, e.g. `sentence` for GLUE SST-2)",
+    )
+    parser.add_argument(
+        "--dataset-label-column",
+        type=str,
+        default="label",
+        help="Label column name (default: label)",
+    )
+    parser.add_argument(
+        "--max-samples",
+        type=int,
+        default=256,
+        help="Max evaluation samples from dataset (<=0 means all samples in split).",
+    )
+    parser.add_argument("--batch-size", type=int, default=4, help="Dataset evaluation batch size")
+    parser.add_argument("--max-length", type=int, default=128, help="Tokenizer truncation length")
+    parser.add_argument(
+        "--warmup-batches",
+        type=int,
+        default=1,
+        help="Number of warmup batches excluded from timing during dataset evaluation",
+    )
+    parser.add_argument(
+        "--calib-samples",
+        type=int,
+        default=8,
+        help="Number of dataset texts used for demo activation scale calibration in dataset mode",
     )
     parser.add_argument(
         "--hawq-metrics-json",
@@ -397,17 +446,57 @@ def main():
     print(f"Model Load Mode  : {load_mode}")
     print(f"Config Preset    : {args.config}")
     print(f"Profiler Enabled : {not args.no_profile}")
-    print(f"Input Text       : {args.text}")
+    print(f"Eval Mode        : {args.eval_mode}")
+    if args.eval_mode == "single":
+        print(f"Input Text       : {args.text}")
+    else:
+        print(
+            f"Dataset          : {args.dataset_name}/{args.dataset_config} [{args.dataset_split}], "
+            f"max_samples={args.max_samples}, batch_size={args.batch_size}, max_length={args.max_length}"
+        )
 
     accel_ptr = accel_ip.xmmult_mixed_device_init(args.pci)
     tokenizer, model = load_model_and_tokenizer(load_mode)
 
-    global_act_scale_demo = compute_demo_activation_scale(model, tokenizer, CALIB_SENTENCES)
+    eval_dataset = None
+    dataset_text_column = None
+    if args.eval_mode == "dataset":
+        eval_dataset, dataset_text_column, has_labels = load_text_classification_dataset(
+            dataset_name=args.dataset_name,
+            dataset_config=args.dataset_config,
+            split=args.dataset_split,
+            text_column=args.dataset_text_column,
+            label_column=args.dataset_label_column,
+            max_samples=args.max_samples,
+        )
+        print(
+            f"[Dataset] Loaded {len(eval_dataset)} samples, text_column={dataset_text_column}, "
+            f"labels={'yes' if has_labels else 'no'}"
+        )
+
+    calib_sentences = collect_calibration_sentences(
+        eval_dataset,
+        text_column=dataset_text_column,
+        num_sentences=args.calib_samples,
+        fallback_sentences=CALIB_SENTENCES,
+    )
+    global_act_scale_demo = compute_demo_activation_scale(model, tokenizer, calib_sentences)
     print(f"Global Activation Scale (Demo): {global_act_scale_demo}")
 
-    print(f"\nInput = '{args.text}'")
-    inputs = tokenizer(args.text, return_tensors="pt")
-    model_inputs = {k: v for k, v in inputs.items()}
+    if args.eval_mode == "single":
+        print(f"\nInput = '{args.text}'")
+        inputs = tokenizer(args.text, return_tensors="pt")
+        model_inputs = {k: v for k, v in inputs.items()}
+    else:
+        probe_count = min(max(args.batch_size, 1), len(eval_dataset))
+        probe_rows = eval_dataset[:probe_count]
+        model_inputs = tokenizer(
+            probe_rows[dataset_text_column],
+            return_tensors="pt",
+            padding=True,
+            truncation=True,
+            max_length=args.max_length,
+        )
 
     if args.config == "hawq_ilp":
         layer_specs = collect_linear_layer_specs(
@@ -432,14 +521,31 @@ def main():
         config_map = get_config_map(args.config)
 
     # Baseline CPU inference (before replacement).
-    if PROFILE_ENABLED and not args.no_profile:
+    enable_single_profile = PROFILE_ENABLED and not args.no_profile and args.eval_mode == "single"
+    if PROFILE_ENABLED and not args.no_profile and args.eval_mode == "single":
         register_bert_qkv_profiling_hooks(model)
-    logits_cpu, cpu_time, _ = run_inference(
-        model,
-        model_inputs,
-        tag="CPU",
-        enable_profile=(PROFILE_ENABLED and not args.no_profile),
-    )
+    if args.eval_mode == "dataset":
+        cpu_metrics = evaluate_text_classification_dataset(
+            model=model,
+            tokenizer=tokenizer,
+            dataset=eval_dataset,
+            text_column=dataset_text_column,
+            label_column=args.dataset_label_column,
+            batch_size=args.batch_size,
+            max_length=args.max_length,
+            warmup_batches=args.warmup_batches,
+        )
+        print_text_classification_eval_summary(cpu_metrics, "CPU")
+        logits_cpu = None
+        cpu_time = cpu_metrics["infer_total_time_s"]
+    else:
+        logits_cpu, cpu_time, _ = run_inference(
+            model,
+            model_inputs,
+            tag="CPU",
+            enable_profile=enable_single_profile,
+        )
+        cpu_metrics = None
 
     # Build and apply FPGA layer replacement config.
     print("\n================== FPGA Config ==================")
@@ -451,14 +557,27 @@ def main():
     else:
         print("Skip FPGA replacement (config is empty).")
 
-    logits_fpga, fpga_time, _ = run_inference(
-        model,
-        model_inputs,
-        tag="FPGA-Mixed",
-        enable_profile=(PROFILE_ENABLED and not args.no_profile),
-    )
-
-    print_result_summary(logits_cpu, logits_fpga, cpu_time, fpga_time)
+    if args.eval_mode == "dataset":
+        fpga_metrics = evaluate_text_classification_dataset(
+            model=model,
+            tokenizer=tokenizer,
+            dataset=eval_dataset,
+            text_column=dataset_text_column,
+            label_column=args.dataset_label_column,
+            batch_size=args.batch_size,
+            max_length=args.max_length,
+            warmup_batches=args.warmup_batches,
+        )
+        print_text_classification_eval_summary(fpga_metrics, "FPGA-Mixed")
+        print_text_classification_eval_comparison(cpu_metrics, fpga_metrics)
+    else:
+        logits_fpga, fpga_time, _ = run_inference(
+            model,
+            model_inputs,
+            tag="FPGA-Mixed",
+            enable_profile=enable_single_profile,
+        )
+        print_result_summary(logits_cpu, logits_fpga, cpu_time, fpga_time)
 
 
 if __name__ == "__main__":

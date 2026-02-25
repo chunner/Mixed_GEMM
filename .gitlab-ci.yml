@@ -435,7 +435,10 @@ acc_deploy:
     # - python3 Quant_GPT2.py --pci 0000:$device_address --config all_int4  --load-mode online --text "The FPGA accelerator is"
     - python3 Quant_bert_large.py --pci 0000:$device_address --config all_int8
     - python3 Quant_bert_large.py --pci 0000:$device_address --config all_int4
-
+    - python3 Quant_bert_base.py --pci 0000:$device_address --config all_int8
+    - python3 Quant_bert_base.py --pci 0000:$device_address --config all_int4
+    - python3 Quant_distilBERT.py --pci 0000:$device_address --config all_int8
+    - python3 Quant_distilBERT.py --pci 0000:$device_address --config all_int4
   dependencies:
     - mmult_reuse_hw
   rules:
