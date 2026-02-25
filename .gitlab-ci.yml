@@ -13,7 +13,7 @@ stages:
 variables:
     GIT_DEPTH: "1"
     GIT_STRATEGY: clone
-    PIP_BREAK_SYSTEM_PACKAGES: "1"
+    # PIP_BREAK_SYSTEM_PACKAGES: "1"
 
 workflow:
   rules:
@@ -422,7 +422,7 @@ acc_deploy:
     - cd ../src
     - bash build_pylib.sh
     - cd app
-    - python3 -m pip install --no-cache-dir pulp
+    # - python3 -m pip install --no-cache-dir pulp
     # - python3 matmul.py --pci 0000:$device_address --m 64 --n 768 --k 3072 --mode all --torch-input numpy
     - python3 gen_hawq_metrics_distilbert.py 
       --load-mode online 
@@ -431,7 +431,7 @@ acc_deploy:
       --device cpu
 
     - python3 Quant_distilBERT.py --pci 0000:$device_address --config hawq_ilp --hawq-metrics-json hawq_metrics_distilbert_scores.json
-      --hawq-budget 3.4e9
+      --hawq-budget 2.99e9
     # - python3 Quant_GPT2.py --pci 0000:$device_address --config all_int4  --load-mode online --text "The FPGA accelerator is"
 
   dependencies:
