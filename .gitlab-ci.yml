@@ -416,11 +416,11 @@ acc_deploy:
     - bash setup-hugetlbfs.sh
     - mkdir -p build
     - cd build
-    - cmake ..
-    - make
-    - ./xmmult_mixed_tb 0000:$device_address
+    # - cmake ..
+    # - make
+    # - ./xmmult_mixed_tb 0000:$device_address
     - cd ../src
-    - bash build_pylib.sh
+    # - bash build_pylib.sh
     - cd app
     # - python3 -m pip install --no-cache-dir pulp
     # - python3 matmul.py --pci 0000:$device_address --m 64 --n 768 --k 3072 --mode all --torch-input numpy

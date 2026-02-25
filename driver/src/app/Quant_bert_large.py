@@ -45,7 +45,7 @@ CONFIG_PRESET = "all_fp16"
 
 # Offline/online model source
 OFFLINE_MODEL_NAME = "/home/aihuachun/models/bert_large_uncased"
-ONLINE_MODEL_NAME = "bert-large-uncased"
+ONLINE_MODEL_NAME = "assemblyai/bert-large-uncased-sst2"
 
 # Test/calibration text
 CALIB_SENTENCES = [
