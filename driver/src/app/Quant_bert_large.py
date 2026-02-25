@@ -49,9 +49,9 @@ ONLINE_MODEL_NAME = "assemblyai/bert-large-uncased-sst2"
 
 # Test/calibration text
 CALIB_SENTENCES = [
-    "The moonlight shimmered over the ocean as waves gently kissed the sandy shore, while distant lanterns "
-    "flickered in the cool evening breeze. A lone traveler wandered along the coastline, footsteps sinking "
-    "softly into the damp sand, lost in thought. The rhythmic sound of the water mixed with the rustling palms."
+    "The moonlight shimmered over the ocean as waves gently kissed the sandy shore, while distant lanterns ",
+    "flickered in the cool evening breeze. A lone traveler wandered along the coastline, footsteps sinking ",
+    "softly into the damp sand, lost in thought. The rhythmic sound of the water mixed with the rustling palms.",
 ]
 TEST_SENTENCE = CALIB_SENTENCES[0]
 
