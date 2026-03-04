@@ -1,4 +1,5 @@
 import math
+import os
 import time
 
 import torch
@@ -11,6 +12,7 @@ def load_text_classification_dataset(
     text_column: str = None,
     label_column: str = "label",
     max_samples: int = None,
+    dataset_local_path: str = None,
 ):
     """
     Load a text-classification dataset from Hugging Face `datasets`.
@@ -25,9 +27,49 @@ def load_text_classification_dataset(
             "This evaluation mode requires `datasets`. Install it first, e.g. `pip install datasets`."
         ) from exc
 
-    dataset = load_dataset(dataset_name, dataset_config, split=split)
+    dataset = None
+    if dataset_local_path:
+        local_path = os.path.abspath(os.path.expanduser(dataset_local_path))
+        if not os.path.exists(local_path):
+            raise FileNotFoundError(f"Local dataset path does not exist: {local_path}")
+
+        load_from_disk_error = None
+        try:
+            from datasets import load_from_disk
+
+            ds_or_dict = load_from_disk(local_path)
+            if hasattr(ds_or_dict, "keys"):
+                split_names = list(ds_or_dict.keys())
+                if split in ds_or_dict:
+                    dataset = ds_or_dict[split]
+                elif len(split_names) == 1:
+                    dataset = ds_or_dict[split_names[0]]
+                else:
+                    raise KeyError(
+                        f"Split `{split}` not found in local dataset. Available splits: {split_names}"
+                    )
+            else:
+                dataset = ds_or_dict
+        except Exception as exc:
+            load_from_disk_error = exc
+
+        if dataset is None:
+            try:
+                if dataset_config:
+                    dataset = load_dataset(local_path, dataset_config, split=split)
+                else:
+                    dataset = load_dataset(local_path, split=split)
+            except Exception as exc:
+                raise RuntimeError(
+                    f"Failed to load local dataset from `{local_path}`. "
+                    "Expected a `datasets.save_to_disk` directory or a valid local dataset source."
+                ) from (load_from_disk_error or exc)
+    else:
+        dataset = load_dataset(dataset_name, dataset_config, split=split)
+
     if len(dataset) == 0:
-        raise RuntimeError(f"Dataset split is empty: {dataset_name}/{dataset_config}:{split}")
+        source = dataset_local_path or f"{dataset_name}/{dataset_config}"
+        raise RuntimeError(f"Dataset split is empty: {source}:{split}")
 
     if text_column is None:
         text_column = _infer_text_column(dataset.column_names)

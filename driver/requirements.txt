@@ -1,0 +1,7 @@
+numpy
+torch
+transformers
+datasets
+pulp
+pybind11
+ipython

@@ -377,6 +377,15 @@ def main():
     parser.add_argument("--dataset-config", type=str, default="sst2", help="HF datasets config/subset name")
     parser.add_argument("--dataset-split", type=str, default="validation", help="HF datasets split")
     parser.add_argument(
+        "--dataset-local-path",
+        type=str,
+        default=None,
+        help=(
+            "Local dataset path for offline mode. Supports a directory produced by "
+            "`datasets.save_to_disk(...)`, or a local dataset source accepted by `datasets.load_dataset`."
+        ),
+    )
+    parser.add_argument(
         "--dataset-text-column",
         type=str,
         default=None,
@@ -450,8 +459,12 @@ def main():
     if args.eval_mode == "single":
         print(f"Input Text       : {args.text}")
     else:
+        if args.dataset_local_path:
+            dataset_desc = f"local={args.dataset_local_path}"
+        else:
+            dataset_desc = f"{args.dataset_name}/{args.dataset_config}"
         print(
-            f"Dataset          : {args.dataset_name}/{args.dataset_config} [{args.dataset_split}], "
+            f"Dataset          : {dataset_desc} [{args.dataset_split}], "
             f"max_samples={args.max_samples}, batch_size={args.batch_size}, max_length={args.max_length}"
         )
 
@@ -468,6 +481,7 @@ def main():
             text_column=args.dataset_text_column,
             label_column=args.dataset_label_column,
             max_samples=args.max_samples,
+            dataset_local_path=args.dataset_local_path,
         )
         print(
             f"[Dataset] Loaded {len(eval_dataset)} samples, text_column={dataset_text_column}, "
