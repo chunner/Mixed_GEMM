@@ -1,0 +1,635 @@
+{
+  "meta": {
+    "generator": "gen_hawq_metrics_distilbert.py",
+    "method": "single_layer_weight_perturbation_scores",
+    "model_name": "distilbert-base-uncased-finetuned-sst-2-english",
+    "load_mode": "online",
+    "score_metric": "kl_prob",
+    "calibration_samples": 8,
+    "token_length_min": 11,
+    "token_length_avg": 13,
+    "token_length_max": 15,
+    "cost_seq_len": 13,
+    "modes": [
+      "FP16",
+      "INT8",
+      "INT4"
+    ],
+    "fp16_score_measured": false,
+    "elapsed_seconds": 13.445950984954834
+  },
+  "layers": {
+    "distilbert.transformer.layer.0.attention.q_lin": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 4.4366970541886985e-08,
+        "INT4": 6.771836524421815e-06
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 2.5630668005760526e-06,
+        "INT4": 0.00079293642193079
+      }
+    },
+    "distilbert.transformer.layer.0.attention.k_lin": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 6.692062015645206e-09,
+        "INT4": 1.4879178706905805e-06
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 4.482317308429629e-06,
+        "INT4": 0.0011534122750163078
+      }
+    },
+    "distilbert.transformer.layer.0.attention.v_lin": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 1.2130840332247317e-08,
+        "INT4": 1.963311660801992e-06
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 2.0247476584245305e-07,
+        "INT4": 6.64698236505501e-05
+      }
+    },
+    "distilbert.transformer.layer.0.attention.out_lin": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 8.183633326552808e-08,
+        "INT4": 5.767738912254572e-06
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 2.8549268336064415e-06,
+        "INT4": 0.0007389597594738007
+      }
+    },
+    "distilbert.transformer.layer.0.ffn.lin1": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 7.590369932586327e-08,
+        "INT4": 2.3931188479764387e-06
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 768,
+        "out_features": 3072
+      },
+      "weight_mse": {
+        "INT8": 6.233128146959643e-07,
+        "INT4": 0.00020537155796773732
+      }
+    },
+    "distilbert.transformer.layer.0.ffn.lin2": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 1.0662733984645456e-07,
+        "INT4": 0.0012210841314299614
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 3072,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 2.1575791834038682e-05,
+        "INT4": 0.0017327694222331047
+      }
+    },
+    "distilbert.transformer.layer.1.attention.q_lin": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 2.8954673325642943e-08,
+        "INT4": 8.263805284514092e-07
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 1.66643053489679e-06,
+        "INT4": 0.0005465681315399706
+      }
+    },
+    "distilbert.transformer.layer.1.attention.k_lin": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 4.957473720423877e-08,
+        "INT4": 7.126518539735116e-07
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 1.7498746274213772e-06,
+        "INT4": 0.0005744945374317467
+      }
+    },
+    "distilbert.transformer.layer.1.attention.v_lin": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 2.9784132493659854e-08,
+        "INT4": 1.3228006537246983e-05
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 3.578710447982303e-07,
+        "INT4": 0.00011799203639384359
+      }
+    },
+    "distilbert.transformer.layer.1.attention.out_lin": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 4.929097485728562e-08,
+        "INT4": 9.207341463479679e-06
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 1.0667715741874417e-06,
+        "INT4": 0.00034361190046183765
+      }
+    },
+    "distilbert.transformer.layer.1.ffn.lin1": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 1.2574782886076719e-06,
+        "INT4": 5.803445128549356e-05
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 768,
+        "out_features": 3072
+      },
+      "weight_mse": {
+        "INT8": 2.4429100449196994e-06,
+        "INT4": 0.0007657912792637944
+      }
+    },
+    "distilbert.transformer.layer.1.ffn.lin2": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 7.37451046006754e-07,
+        "INT4": 0.0010437596138217486
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 3072,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 8.418647485086694e-05,
+        "INT4": 0.0018365968717262149
+      }
+    },
+    "distilbert.transformer.layer.2.attention.q_lin": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 1.1281372280791402e-08,
+        "INT4": 8.454197086393833e-06
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 7.910832664492773e-07,
+        "INT4": 0.0002601488376967609
+      }
+    },
+    "distilbert.transformer.layer.2.attention.k_lin": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 2.4107066565193236e-08,
+        "INT4": 6.984582796576433e-07
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 7.01421186022344e-07,
+        "INT4": 0.00023155366943683475
+      }
+    },
+    "distilbert.transformer.layer.2.attention.v_lin": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 1.92940206034109e-08,
+        "INT4": 6.088857844588347e-07
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 2.886607717300649e-07,
+        "INT4": 9.48894812609069e-05
+      }
+    },
+    "distilbert.transformer.layer.2.attention.out_lin": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 1.0451367415953428e-07,
+        "INT4": 9.923105608322658e-07
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 6.387076609826181e-07,
+        "INT4": 0.0002094277588184923
+      }
+    },
+    "distilbert.transformer.layer.2.ffn.lin1": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 2.608967406558804e-07,
+        "INT4": 0.08966654639152694
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 768,
+        "out_features": 3072
+      },
+      "weight_mse": {
+        "INT8": 7.425532658089651e-06,
+        "INT4": 0.0016187630826607347
+      }
+    },
+    "distilbert.transformer.layer.2.ffn.lin2": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 1.7614204807614442e-05,
+        "INT4": 0.0069480014135479
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 3072,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 0.0005005584098398685,
+        "INT4": 0.0019602531101554632
+      }
+    },
+    "distilbert.transformer.layer.3.attention.q_lin": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 1.3838871382176876e-08,
+        "INT4": 9.355619113193825e-06
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 4.7632389055252133e-07,
+        "INT4": 0.00015680125216022134
+      }
+    },
+    "distilbert.transformer.layer.3.attention.k_lin": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 2.6333509595133364e-08,
+        "INT4": 5.865076673217118e-07
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 1.1817445511042024e-06,
+        "INT4": 0.0003893516550306231
+      }
+    },
+    "distilbert.transformer.layer.3.attention.v_lin": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 4.18131094193086e-08,
+        "INT4": 3.389696848898893e-05
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 5.698659037989273e-07,
+        "INT4": 0.00018761918181553483
+      }
+    },
+    "distilbert.transformer.layer.3.attention.out_lin": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 1.6134436009451747e-08,
+        "INT4": 1.7120510165113956e-06
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 4.378149753847538e-07,
+        "INT4": 0.00014421548985410482
+      }
+    },
+    "distilbert.transformer.layer.3.ffn.lin1": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 5.811307346448302e-08,
+        "INT4": 0.00030223334943002556
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 768,
+        "out_features": 3072
+      },
+      "weight_mse": {
+        "INT8": 1.2100952062610304e-06,
+        "INT4": 0.0003968114033341408
+      }
+    },
+    "distilbert.transformer.layer.3.ffn.lin2": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 7.658400136278942e-08,
+        "INT4": 0.0069212676062306855
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 3072,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 5.107271499582566e-05,
+        "INT4": 0.001645099138841033
+      }
+    },
+    "distilbert.transformer.layer.4.attention.q_lin": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 2.2429958335123956e-08,
+        "INT4": 6.843856681371108e-08
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 3.4480166277717217e-07,
+        "INT4": 0.00011337347677908838
+      }
+    },
+    "distilbert.transformer.layer.4.attention.k_lin": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 4.767662176163867e-08,
+        "INT4": 4.521436494542286e-06
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 2.2804333639214747e-06,
+        "INT4": 0.0007417327142320573
+      }
+    },
+    "distilbert.transformer.layer.4.attention.v_lin": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 2.8110662242397666e-08,
+        "INT4": 3.7182708183536306e-06
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 3.4289294603695453e-07,
+        "INT4": 0.00011268488015048206
+      }
+    },
+    "distilbert.transformer.layer.4.attention.out_lin": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 2.1902451408095658e-08,
+        "INT4": 1.0583189578028396e-06
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 9.873701856122352e-07,
+        "INT4": 0.00032484118128195405
+      }
+    },
+    "distilbert.transformer.layer.4.ffn.lin1": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 3.133209247607738e-08,
+        "INT4": 8.51264067023294e-05
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 768,
+        "out_features": 3072
+      },
+      "weight_mse": {
+        "INT8": 4.036256541439798e-06,
+        "INT4": 0.0011171101359650493
+      }
+    },
+    "distilbert.transformer.layer.4.ffn.lin2": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 1.6801732272142544e-07,
+        "INT4": 0.0016626550095679704
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 3072,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 9.358077659271657e-05,
+        "INT4": 0.0016941524809226394
+      }
+    },
+    "distilbert.transformer.layer.5.attention.q_lin": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 2.0287188817746937e-08,
+        "INT4": 8.362894732272252e-08
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 2.128706455550855e-06,
+        "INT4": 0.0006948712980374694
+      }
+    },
+    "distilbert.transformer.layer.5.attention.k_lin": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 2.3801476345397532e-08,
+        "INT4": 1.202124622068368e-07
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 1.0386725080024917e-06,
+        "INT4": 0.0003396491811145097
+      }
+    },
+    "distilbert.transformer.layer.5.attention.v_lin": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 2.421984390821308e-08,
+        "INT4": 3.1888248486211523e-07
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 5.097508619655855e-07,
+        "INT4": 0.0001668551267357543
+      }
+    },
+    "distilbert.transformer.layer.5.attention.out_lin": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 2.311480784555897e-08,
+        "INT4": 5.2308114391053095e-06
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 1.3091897699268884e-06,
+        "INT4": 0.00042965414468199015
+      }
+    },
+    "distilbert.transformer.layer.5.ffn.lin1": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 3.1070158001966774e-08,
+        "INT4": 3.93790214729961e-05
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 768,
+        "out_features": 3072
+      },
+      "weight_mse": {
+        "INT8": 1.3120536550559336e-06,
+        "INT4": 0.0004291898512747139
+      }
+    },
+    "distilbert.transformer.layer.5.ffn.lin2": {
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 2.037913873209618e-07,
+        "INT4": 0.0008674317869008519
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 3072,
+        "out_features": 768
+      },
+      "weight_mse": {
+        "INT8": 5.244525527814403e-05,
+        "INT4": 0.0013630870962515473
+      }
+    }
+  }
+}
