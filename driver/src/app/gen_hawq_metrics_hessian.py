@@ -454,7 +454,7 @@ def main():
         "--output",
         type=str,
         default=None,
-        help="Output JSON path. Default: driver/src/app/hawq_metrics_<arch>_hessian.json",
+        help="Output JSON path. Default: hawq_metrics_<arch>_hessian.json",
     )
     parser.add_argument(
         "--load-mode",
