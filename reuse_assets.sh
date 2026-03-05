@@ -23,11 +23,11 @@ fi
 
 unzip -o assets_artifacts.zip
 
-rm -rf third_party/hf_assets
-mkdir -p third_party/hf_assets/models third_party/hf_assets/datasets
+# rm -rf third_party/hf_assets
+# mkdir -p third_party/hf_assets/models third_party/hf_assets/datasets
 
-mv assets_artifacts/bert_base_sst2 third_party/hf_assets/models/
-mv assets_artifacts/glue_sst2 third_party/hf_assets/datasets/
+# mv assets_artifacts/bert_base_sst2 third_party/hf_assets/models/
+# mv assets_artifacts/glue_sst2 third_party/hf_assets/datasets/
 
 # if [ ! -f assets_version ]; then
 # 	echo File assets_version does not exist. Artifact is invalid.
