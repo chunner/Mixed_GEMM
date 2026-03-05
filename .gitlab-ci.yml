@@ -462,6 +462,7 @@ acc_deploy:
     - python3 -m sw.models.bert_base.run --pci 0000:$device_address --config all_int8
   dependencies:
     - mmult_reuse_hw
+    - prepare_hf_assets
   rules:
     - if: '$TARGET_DESIGN == "run_bert"'
   artifacts:
