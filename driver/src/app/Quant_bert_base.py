@@ -567,7 +567,7 @@ def main():
     if config_map:
         print(f"Replaced Layers: {len(config_map)}")
         replace_bert_layers(model, config_map, accel_ptr, path="")
-        print_fpga_bcache_report(model, accel_ptr)
+        # print_fpga_bcache_report(model, accel_ptr)
     else:
         print("Skip FPGA replacement (config is empty).")
 
