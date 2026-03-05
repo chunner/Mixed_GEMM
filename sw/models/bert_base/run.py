@@ -29,7 +29,7 @@ PROFILE_ROW_LIMIT = 10
 NUM_LAYERS = 12
 
 # Model source (SST-2 sequence classification)
-OFFLINE_MODEL_NAME = "/home/aihuachun/models/bert_base_sst2"
+OFFLINE_MODEL_NAME = "third_party/hf_assets/models/bert_base_sst2"
 ONLINE_MODEL_NAME = "textattack/bert-base-uncased-SST-2"
 
 # Single-input debug text
@@ -46,7 +46,7 @@ CALIB_SAMPLES = 8
 DATASET_NAME = "glue"
 DATASET_CONFIG = "sst2"
 DATASET_SPLIT = "validation"
-DATASET_LOCAL_PATH = None
+DATASET_LOCAL_PATH = "third_party/hf_assets/datasets/glue_sst2"
 DATASET_TEXT_COLUMN = None
 DATASET_LABEL_COLUMN = "label"
 MAX_SAMPLES = 256
