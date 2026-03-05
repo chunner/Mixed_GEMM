@@ -23,8 +23,12 @@ unzip -o assets_artifacts.zip -d assets_artifacts
 # 	exit 1
 # fi
 
-mkdir -p third_party/hf_assets
-mv assets_artifacts third_party/hf_assets
+rm -rf third_party/hf_assets
+mkdir -p third_party/hf_assets/models third_party/hf_assets/datasets
+
+mv assets_artifacts/bert_base_sst2 third_party/hf_assets/models/
+mv assets_artifacts/glue_sst2 third_party/hf_assets/datasets/
+
 
 if [ ! -d third_party/hf_assets/models/bert_base_sst2 ] || [ ! -d third_party/hf_assets/datasets/glue_sst2 ]; then
 	echo third_party/hf_assets content is incomplete.
