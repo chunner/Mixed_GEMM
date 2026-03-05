@@ -400,7 +400,7 @@ prepare_hf_assets:
     name: "$CI_JOB_STAGE-$CI_COMMIT_REF_NAME-$CI_COMMIT_SHORT_SHA"
     paths:
       - assets_version
-      - third_party/huggingface/datasets/
+      - third_party/
   
 
 acc_deploy:
