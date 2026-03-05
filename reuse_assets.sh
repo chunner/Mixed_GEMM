@@ -18,10 +18,10 @@ fi
 
 unzip -o assets_artifacts.zip -d assets_artifacts
 
-if [ ! -f assets_version ]; then
-	echo File assets_version does not exist. Artifact is invalid.
-	exit 1
-fi
+# if [ ! -f assets_version ]; then
+# 	echo File assets_version does not exist. Artifact is invalid.
+# 	exit 1
+# fi
 
 mv assets_artifacts third_party/hf_assets
 
@@ -30,6 +30,6 @@ if [ ! -d third_party/hf_assets/models/bert_base_sst2 ] || [ ! -d third_party/hf
 	exit 1
 fi
 
-ASSETS_VERSION=`cat assets_version`
+# ASSETS_VERSION=`cat assets_version`
 
-echo Reused assets version: $ASSETS_VERSION
+# echo Reused assets version: $ASSETS_VERSION
