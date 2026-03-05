@@ -9,7 +9,7 @@
 # download artifacts from prepare_hf_assets job
 echo url: "http://8.152.206.202/aihuachun22/hf_assets/-/raw/main/hf_assets.zip?ref_type=heads&inline=false"
 
-curl -fsSL "http://8.152.206.202/aihuachun22/hf_assets/-/raw/main/hf_assets.zip?ref_type=heads&inline=false" -O assets_artifacts.zip
+curl -fsSL "http://8.152.206.202/aihuachun22/hf_assets/-/raw/main/hf_assets.zip?ref_type=heads&inline=false" -o assets_artifacts.zip
 
 if [ $? -ne 0 ]; then
 	echo Artifact for job prepare_hf_assets not found. Please rerun prepare_hf_assets.
