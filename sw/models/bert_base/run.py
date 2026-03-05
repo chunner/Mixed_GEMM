@@ -18,7 +18,7 @@ from sw.models.common.hf_dataset_eval import (
 
 # ================== Runtime Config ================== #
 # Keep CLI minimal: only expose options that are frequently switched per run.
-MODEL_LOAD_MODE = "online"  # "offline" | "online"
+MODEL_LOAD_MODE = "offline"  # "offline" | "online"
 CONFIG_PRESET = "all_fp16"  # "all_fp16" | "all_int8" | "all_int4" | "none" | "custom" | "hawq_ilp"
 EVAL_MODE = "dataset"  # "dataset" | "single"
 BASELINE_CONFIG_PRESET = "all_fp16"

@@ -443,6 +443,11 @@ acc_deploy:
     #   --hawq-budget  1.10e10
 
     # - python3 -m sw.models.common.gen_hawq_metrics_hessian --arch distilbert-base-uncased --trace-samples 4
+    - apt-get update && apt-get install -y git-lfs
+    - git lfs install
+    - git lfs pull
+    - git lfs ls-files
+
     - python3 -m sw.models.bert_base.run --pci 0000:$device_address --config all_int8
   dependencies:
     - mmult_reuse_hw
