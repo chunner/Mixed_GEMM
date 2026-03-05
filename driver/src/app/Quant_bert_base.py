@@ -519,6 +519,35 @@ def main():
             batch_size=int(model_inputs["input_ids"].shape[0]),
             seq_len=int(model_inputs["input_ids"].shape[1]),
         )
+        sum_macs = sum(int(spec["macs"]) for spec in layer_specs)
+        latency_coeffs = {
+            MODE_FP16: 1.0,
+            MODE_INT8: 0.65,
+            MODE_INT4: 0.45,
+        }
+        if args.hawq_latency_proxy_coeffs:
+            for item in str(args.hawq_latency_proxy_coeffs).split(","):
+                token = item.strip()
+                if not token or "=" not in token:
+                    continue
+                key, value = token.split("=", 1)
+                key = key.strip().upper()
+                mode = None
+                if key in ("FP16", "16", "W16", "INT16"):
+                    mode = MODE_FP16
+                elif key in ("INT8", "8", "W8"):
+                    mode = MODE_INT8
+                elif key in ("INT4", "4", "W4"):
+                    mode = MODE_INT4
+                if mode is not None:
+                    latency_coeffs[mode] = float(value.strip())
+        budget_fp16 = float(sum_macs) * latency_coeffs[MODE_FP16]
+        budget_int8 = float(sum_macs) * latency_coeffs[MODE_INT8]
+        budget_int4 = float(sum_macs) * latency_coeffs[MODE_INT4]
+        print(
+            "[HAWQ] latency_proxy baseline budget: "
+            f"FP16={budget_fp16:.3f}, INT8={budget_int8:.3f}, INT4={budget_int4:.3f}"
+        )
         hawq_solution = solve_hawq_ilp_from_layer_specs(
             layer_specs=layer_specs,
             hawq_metrics_json=args.hawq_metrics_json,

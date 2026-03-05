@@ -1,0 +1,1398 @@
+{
+  "meta": {
+    "generator": "gen_hawq_metrics_hessian.py",
+    "method": "hutchinson_hessian_trace_plus_weight_delta",
+    "arch": "bert-base",
+    "task_type": "sequence_classification",
+    "model_name": "textattack/bert-base-uncased-SST-2",
+    "load_mode": "online",
+    "dataset_name": "glue",
+    "dataset_config": "sst2",
+    "dataset_split": "train",
+    "dataset_text_column": "sentence",
+    "calibration_samples": 64,
+    "token_length_min": 3,
+    "token_length_avg": 13,
+    "token_length_max": 51,
+    "cost_seq_len": 13,
+    "trace_samples": 4,
+    "seed": 1234,
+    "modes": [
+      "FP16",
+      "INT8",
+      "INT4"
+    ],
+    "fp16_delta_measured": false,
+    "elapsed_seconds": 1179.8302104473114
+  },
+  "layers": {
+    "bert.encoder.layer.0.attention.self.query": {
+      "hessian_trace": 0.0631229615362372,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 1.4079687389312312e-06,
+        "INT4": 0.00045977544505149126
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 8.88751565517805e-08,
+        "INT4": 2.902238773329162e-05
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.0.attention.self.key": {
+      "hessian_trace": 0.3503902681702584,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 3.6067483506485587e-06,
+        "INT4": 0.0010121051454916596
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 1.2637695218063857e-06,
+        "INT4": 0.000354631793345321
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.0.attention.self.value": {
+      "hessian_trace": 3.535329627739884,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 1.9241015536408668e-07,
+        "INT4": 6.316270446404815e-05
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 6.802333229366898e-07,
+        "INT4": 0.00022330098045992764
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.0.attention.output.dense": {
+      "hessian_trace": 2.0238339541356254,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 1.7866693724499783e-06,
+        "INT4": 0.00047748503857292235
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 3.6159221407784557e-06,
+        "INT4": 0.000966350433655639
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.0.intermediate.dense": {
+      "hessian_trace": 6.704875373419782,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 5.385688268688682e-07,
+        "INT4": 0.00017729664978105575
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 3.6110368641646566e-06,
+        "INT4": 0.0011887519409068323
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 768,
+        "out_features": 3072
+      }
+    },
+    "bert.encoder.layer.0.output.dense": {
+      "hessian_trace": 1.9816901265130582,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 1.4561818716174457e-05,
+        "INT4": 0.0012373162899166346
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 2.885701237391598e-05,
+        "INT4": 0.0024519774751015633
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 3072,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.1.attention.self.query": {
+      "hessian_trace": 0.060848095188021034,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 7.841334763725172e-07,
+        "INT4": 0.0002579701249487698
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 4.771302841042877e-08,
+        "INT4": 1.5696990718548425e-05
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.1.attention.self.key": {
+      "hessian_trace": 0.22639913963280378,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 6.761118811482447e-07,
+        "INT4": 0.0002229663368780166
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 1.5307114818747909e-07,
+        "INT4": 5.047938683626085e-05
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.1.attention.self.value": {
+      "hessian_trace": 1.7916724572278326,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 2.329535533363014e-07,
+        "INT4": 7.673093205085024e-05
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 4.1737646532600613e-07,
+        "INT4": 0.0001374766975729287
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.1.attention.output.dense": {
+      "hessian_trace": 1.3935317638556626,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 6.74463535688119e-07,
+        "INT4": 0.0002180149604100734
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 9.398863605437911e-07,
+        "INT4": 0.000303810772327172
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.1.intermediate.dense": {
+      "hessian_trace": 4.2412924444215605,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 1.3261717413115548e-06,
+        "INT4": 0.00043232153984718025
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 5.624682186430082e-06,
+        "INT4": 0.0018336020805145403
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 768,
+        "out_features": 3072
+      }
+    },
+    "bert.encoder.layer.1.output.dense": {
+      "hessian_trace": 2.4442107944935287,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 2.3903259716462344e-05,
+        "INT4": 0.0013854106655344367
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 5.842460542255959e-05,
+        "INT4": 0.0033862357035057337
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 3072,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.2.attention.self.query": {
+      "hessian_trace": 0.3316828565236847,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 1.4393185665539932e-06,
+        "INT4": 0.00047167562297545373
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 4.773972936022036e-07,
+        "INT4": 0.00015644671798108702
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.2.attention.self.key": {
+      "hessian_trace": 0.26801122986410064,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 1.08734411696787e-06,
+        "INT4": 0.0003573013818822801
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 2.914204340740533e-07,
+        "INT4": 9.576078279041257e-05
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.2.attention.self.value": {
+      "hessian_trace": 2.273250780430317,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 2.2229548335417348e-07,
+        "INT4": 7.29944949853234e-05
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 5.053333810210094e-07,
+        "INT4": 0.00016593479269250326
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.2.attention.output.dense": {
+      "hessian_trace": 1.446619403652221,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 3.7157107612983964e-07,
+        "INT4": 0.00012193640577606857
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 5.375219285653627e-07,
+        "INT4": 0.00017639557060727156
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.2.intermediate.dense": {
+      "hessian_trace": 2.624249211672577,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 2.046853296633344e-06,
+        "INT4": 0.0006450327928178012
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 5.371453150099469e-06,
+        "INT4": 0.0016927267980550757
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 768,
+        "out_features": 3072
+      }
+    },
+    "bert.encoder.layer.2.output.dense": {
+      "hessian_trace": 2.530596796316786,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 5.727222378482111e-05,
+        "INT4": 0.0014438556972891092
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 0.00014493290602780632,
+        "INT4": 0.003653816601903559
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 3072,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.3.attention.self.query": {
+      "hessian_trace": 0.5244357726569433,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 5.844777319907735e-07,
+        "INT4": 0.0001922998926602304
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 3.0652103097735913e-07,
+        "INT4": 0.00010084894278911519
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.3.attention.self.key": {
+      "hessian_trace": 0.907209227535418,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 6.153243248263607e-07,
+        "INT4": 0.00020217400742694736
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 5.582279054094753e-07,
+        "INT4": 0.00018341412510554077
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.3.attention.self.value": {
+      "hessian_trace": 2.9474906537398056,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 1.9002584394911537e-07,
+        "INT4": 6.245720578590408e-05
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 5.600993990090363e-07,
+        "INT4": 0.000184092030312656
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.3.attention.output.dense": {
+      "hessian_trace": 1.9445286075706463,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 7.732818403383135e-07,
+        "INT4": 0.0002489038452040404
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 1.5036686602527274e-06,
+        "INT4": 0.0004840006475335924
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.3.intermediate.dense": {
+      "hessian_trace": 3.282991041884088,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 2.237095031887293e-06,
+        "INT4": 0.0006989261601120234
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 7.344362949529381e-06,
+        "INT4": 0.0022945683225862167
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 768,
+        "out_features": 3072
+      }
+    },
+    "bert.encoder.layer.3.output.dense": {
+      "hessian_trace": 4.978506587030097,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 0.00022760947467759252,
+        "INT4": 0.0014966477174311876
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 0.0011331552689528544,
+        "INT4": 0.007451070519694727
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 3072,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.4.attention.self.query": {
+      "hessian_trace": 0.5013108332573211,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 7.84120061325666e-07,
+        "INT4": 0.00025757477851584554
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 3.9308788131695134e-07,
+        "INT4": 0.00012912502684384844
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.4.attention.self.key": {
+      "hessian_trace": 0.11013316727030542,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 7.937244390632259e-07,
+        "INT4": 0.00026056048227474093
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 8.74153864138796e-08,
+        "INT4": 2.8696351178395494e-05
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.4.attention.self.value": {
+      "hessian_trace": 9.050785645362339,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 2.2715438774412178e-07,
+        "INT4": 7.47546146158129e-05
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 2.0559256718755684e-06,
+        "INT4": 0.0006765879928893931
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.4.attention.output.dense": {
+      "hessian_trace": 0.4177581039193683,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 5.542511871681199e-07,
+        "INT4": 0.00018231272406410426
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 2.315429250464127e-07,
+        "INT4": 7.616261792539519e-05
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.4.intermediate.dense": {
+      "hessian_trace": 0.8499734055367298,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 3.864784503093688e-06,
+        "INT4": 0.0010505947284400463
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 3.28496404576012e-06,
+        "INT4": 0.0008929775791711221
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 768,
+        "out_features": 3072
+      }
+    },
+    "bert.encoder.layer.4.output.dense": {
+      "hessian_trace": 3.285961720573141,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 0.00023966649314388633,
+        "INT4": 0.0015593778807669878
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 0.0007875349221748157,
+        "INT4": 0.00512405602410879
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 3072,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.5.attention.self.query": {
+      "hessian_trace": 0.6739666355676945,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 6.978732471907279e-07,
+        "INT4": 0.00022924326185602695
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 4.703432844618369e-07,
+        "INT4": 0.00015450230991967049
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.5.attention.self.key": {
+      "hessian_trace": 0.722883408629059,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 6.694120315842156e-07,
+        "INT4": 0.00022042053751647472
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 4.83906851168901e-07,
+        "INT4": 0.0001593383494917586
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.5.attention.self.value": {
+      "hessian_trace": 2.7561204306521176,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 2.5350686883029994e-07,
+        "INT4": 8.330179116455838e-05
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 6.986954604938361e-07,
+        "INT4": 0.0002295897685385554
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.5.attention.output.dense": {
+      "hessian_trace": 1.107379614222964,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 5.397751579039323e-07,
+        "INT4": 0.00017698522424325347
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 5.977360061267959e-07,
+        "INT4": 0.00019598982934565878
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.5.intermediate.dense": {
+      "hessian_trace": 2.2683376158674946,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 1.5734275393697317e-06,
+        "INT4": 0.0005088343750685453
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 3.569064873394196e-06,
+        "INT4": 0.0011542081532144107
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 768,
+        "out_features": 3072
+      }
+    },
+    "bert.encoder.layer.5.output.dense": {
+      "hessian_trace": 1.0332094636360125,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 0.0001874259178293869,
+        "INT4": 0.0015219839988276362
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 0.00019365023203198818,
+        "INT4": 0.0015725282710912956
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 3072,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.6.attention.self.query": {
+      "hessian_trace": 0.5503536459123097,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 5.269747589409235e-07,
+        "INT4": 0.0001736442354740575
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 2.900224798868978e-07,
+        "INT4": 9.556573808480317e-05
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.6.attention.self.key": {
+      "hessian_trace": 0.0,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 6.710568527523719e-07,
+        "INT4": 0.00022086341050453484
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 0.0,
+        "INT4": 0.0
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.6.attention.self.value": {
+      "hessian_trace": 7.930240613466594,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 1.9321346655942762e-07,
+        "INT4": 6.352880882332101e-05
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 1.5322292795782426e-06,
+        "INT4": 0.0005037987398558553
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.6.attention.output.dense": {
+      "hessian_trace": 1.1695526911423713,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 2.394968703356426e-07,
+        "INT4": 7.891030691098422e-05
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 2.8010420922122637e-07,
+        "INT4": 9.228976180661205e-05
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.6.intermediate.dense": {
+      "hessian_trace": 0.0,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 6.355467121466063e-07,
+        "INT4": 0.00020933760970365256
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 0.0,
+        "INT4": 0.0
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 768,
+        "out_features": 3072
+      }
+    },
+    "bert.encoder.layer.6.output.dense": {
+      "hessian_trace": 0.34614617618535704,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 0.0001194811484310776,
+        "INT4": 0.001491022645495832
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 4.135794265565258e-05,
+        "INT4": 0.0005161117873441574
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 3072,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.7.attention.self.query": {
+      "hessian_trace": 0.0,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 5.650755952046893e-07,
+        "INT4": 0.00018596310110297054
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 0.0,
+        "INT4": 0.0
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.7.attention.self.key": {
+      "hessian_trace": 0.0,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 9.754495522429352e-07,
+        "INT4": 0.0003216556797269732
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 0.0,
+        "INT4": 0.0
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.7.attention.self.value": {
+      "hessian_trace": 5.529877546327043,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 1.9711674781319743e-07,
+        "INT4": 6.488300277851522e-05
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 1.0900314777372108e-06,
+        "INT4": 0.0003587950602031865
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.7.attention.output.dense": {
+      "hessian_trace": 1.336173579894421,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 3.108706323473598e-07,
+        "INT4": 0.00010223249410046265
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 4.1537712570761413e-07,
+        "INT4": 0.00013660035762375045
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.7.intermediate.dense": {
+      "hessian_trace": 8.672209631928126,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 8.197255283448612e-07,
+        "INT4": 0.00026951084146276116
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 7.108831622449678e-06,
+        "INT4": 0.0023372545152424117
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 768,
+        "out_features": 3072
+      }
+    },
+    "bert.encoder.layer.7.output.dense": {
+      "hessian_trace": 1.0847049303083622,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 6.565793592017144e-05,
+        "INT4": 0.001394189428538084
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 7.121948680648047e-05,
+        "INT4": 0.0015122841469190579
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 3072,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.8.attention.self.query": {
+      "hessian_trace": 0.0,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 7.441013849529554e-07,
+        "INT4": 0.0002450656029395759
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 0.0,
+        "INT4": 0.0
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.8.attention.self.key": {
+      "hessian_trace": 0.8634689589210893,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 8.369775059691165e-07,
+        "INT4": 0.00027457455871626735
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 7.227040957195228e-07,
+        "INT4": 0.00023708660836095288
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.8.attention.self.value": {
+      "hessian_trace": 4.158247695311729,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 1.7859946410681005e-07,
+        "INT4": 5.855281779076904e-05
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 7.426608100060528e-07,
+        "INT4": 0.00024347711963247298
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.8.attention.output.dense": {
+      "hessian_trace": 2.810012723592081,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 1.5184073163254652e-06,
+        "INT4": 0.0004756281559821218
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 4.266743878469863e-06,
+        "INT4": 0.0013365211700084013
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.8.intermediate.dense": {
+      "hessian_trace": 18.038853303092765,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 9.709440291771898e-07,
+        "INT4": 0.00031937440508045256
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 1.751471690784115e-05,
+        "INT4": 0.0057611480420088085
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 768,
+        "out_features": 3072
+      }
+    },
+    "bert.encoder.layer.8.output.dense": {
+      "hessian_trace": 4.346424923955055,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 5.086320743430406e-05,
+        "INT4": 0.0013772961683571339
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 0.00022107311250475523,
+        "INT4": 0.005986314393815245
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 3072,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.9.attention.self.query": {
+      "hessian_trace": 0.235998164103421,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 3.7257066765050695e-07,
+        "INT4": 0.00012286746641620994
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 8.792599356430546e-08,
+        "INT4": 2.899649650226428e-05
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.9.attention.self.key": {
+      "hessian_trace": 0.40961755885223283,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 2.0307722934376216e-06,
+        "INT4": 0.0006616926402784884
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 8.318399894226688e-07,
+        "INT4": 0.00027104092402136307
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.9.attention.self.value": {
+      "hessian_trace": 4.906643779857404,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 2.2431309787407372e-07,
+        "INT4": 7.38832532078959e-05
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 1.100624466424369e-06,
+        "INT4": 0.00036251880478815207
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.9.attention.output.dense": {
+      "hessian_trace": 3.596585715764377,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 7.25650465938088e-07,
+        "INT4": 0.00023842866357881576
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 2.6098641004306917e-06,
+        "INT4": 0.0008575291256563589
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.9.intermediate.dense": {
+      "hessian_trace": 11.352450903897989,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 3.497867282931111e-06,
+        "INT4": 0.0009844355517998338
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 3.970936659782649e-05,
+        "INT4": 0.011175756269859338
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 768,
+        "out_features": 3072
+      }
+    },
+    "bert.encoder.layer.9.output.dense": {
+      "hessian_trace": 3.2613908003550023,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 4.884328882326372e-05,
+        "INT4": 0.0014694235287606716
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 0.0001592970528272746,
+        "INT4": 0.004792364378525238
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 3072,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.10.attention.self.query": {
+      "hessian_trace": 0.17621704760085777,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 1.1096250318587408e-06,
+        "INT4": 0.00036517545231617987
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 1.9553484705815504e-07,
+        "INT4": 6.435014006346504e-05
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.10.attention.self.key": {
+      "hessian_trace": 0.1988427719450101,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 5.321214189279999e-07,
+        "INT4": 0.00017543220019433647
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 1.0580849795095547e-07,
+        "INT4": 3.48834249750538e-05
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.10.attention.self.value": {
+      "hessian_trace": 4.890613219205989,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 3.3069810001506994e-07,
+        "INT4": 0.0001082311209756881
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 1.6173164995000052e-06,
+        "INT4": 0.0005293165509731828
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.10.attention.output.dense": {
+      "hessian_trace": 4.155658570321975,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 4.216758213715366e-07,
+        "INT4": 0.00013902460341341794
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 1.7523407409801843e-06,
+        "INT4": 0.000577738784660584
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.10.intermediate.dense": {
+      "hessian_trace": 20.876660383146373,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 1.3911811947764363e-05,
+        "INT4": 0.001489242073148489
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 0.0002904321733476747,
+        "INT4": 0.031090400989413833
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 768,
+        "out_features": 3072
+      }
+    },
+    "bert.encoder.layer.10.output.dense": {
+      "hessian_trace": 2.622890385478968,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 0.00021010679483879358,
+        "INT4": 0.0014075300423428416
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 0.0005510870921064737,
+        "INT4": 0.0036917970153338437
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 3072,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.11.attention.self.query": {
+      "hessian_trace": 0.39754916864194456,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 2.681284058780875e-06,
+        "INT4": 0.000851654855068773
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 1.0659422484612357e-06,
+        "INT4": 0.0003385746796024665
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.11.attention.self.key": {
+      "hessian_trace": 0.18811380257102428,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 1.1536687907209853e-06,
+        "INT4": 0.0003794342337641865
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 2.1702102313003975e-07,
+        "INT4": 7.137681653900406e-05
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.11.attention.self.value": {
+      "hessian_trace": 5.8771225471864454,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 4.0965500147649436e-07,
+        "INT4": 0.00013430113904178143
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 2.4075926457452017e-06,
+        "INT4": 0.0007893042523752754
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.11.attention.output.dense": {
+      "hessian_trace": 5.690333774429746,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 5.084382905806706e-07,
+        "INT4": 0.00016746058827266097
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 2.893183577104515e-06,
+        "INT4": 0.0009529066413337965
+      },
+      "metadata": {
+        "weight_params": 589824,
+        "macs": 7667712,
+        "in_features": 768,
+        "out_features": 768
+      }
+    },
+    "bert.encoder.layer.11.intermediate.dense": {
+      "hessian_trace": 16.03706150338985,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 1.0349864396630437e-06,
+        "INT4": 0.0003401841386221349
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 1.659814118805072e-05,
+        "INT4": 0.005455553953560876
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 768,
+        "out_features": 3072
+      }
+    },
+    "bert.encoder.layer.11.output.dense": {
+      "hessian_trace": 3.6946184603730217,
+      "delta": {
+        "FP16": 0.0,
+        "INT8": 2.3836226318962872e-05,
+        "INT4": 0.0012716406490653753
+      },
+      "scores": {
+        "FP16": 0.0,
+        "INT8": 8.80657617836695e-05,
+        "INT4": 0.004698227016997667
+      },
+      "metadata": {
+        "weight_params": 2359296,
+        "macs": 30670848,
+        "in_features": 3072,
+        "out_features": 768
+      }
+    }
+  }
+}
