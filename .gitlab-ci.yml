@@ -410,9 +410,9 @@ acc_deploy:
     # - cp *.so ./app/
     # - cd ./app
     # - bash ../../setup-hugetlbfs.sh
-    # - PCI_ADDR=0000:$device_address python3 Quant_distilBERT.py
+    # - PCI_ADDR=0000:$device_address python3 -m sw.models.distilbert.run
     # # - PCI_ADDR=0000:$device_address python3 matmul.py
-    - cd ../driver
+    - cd ../sw/driver
     - bash setup-hugetlbfs.sh
     - mkdir -p build
     - cd build
@@ -421,34 +421,34 @@ acc_deploy:
     # - ./xmmult_mixed_tb 0000:$device_address
     - cd ../src
     - bash build_pylib.sh
-    - cd app
+    - cd $CI_PROJECT_DIR
     # - python3 -m pip install --no-cache-dir datasets
-    # - python3 matmul.py --pci 0000:$device_address --m 64 --n 768 --k 3072 --mode all --torch-input numpy
-    # - python3 gen_hawq_metrics_distilbert.py 
+    # - python3 -m sw.models.benchmarks.matmul --pci 0000:$device_address --m 64 --n 768 --k 3072 --mode all --torch-input numpy
+    # - python3 -m sw.models.distilbert.gen_hawq_metrics
     #   --load-mode online 
-    #   --output hawq_metrics_distilbert_scores.json 
+    #   --output sw/models/distilbert/hawq_metrics_distilbert_scores.json
     #   --score-metric kl_prob 
     #   --device cpu
 
-    # - python3 Quant_distilBERT.py --pci 0000:$device_address --config hawq_ilp --hawq-metrics-json hawq_metrics_distilbert_scores.json
+    # - python3 -m sw.models.distilbert.run --pci 0000:$device_address --config hawq_ilp --hawq-metrics-json sw/models/distilbert/hawq_metrics_distilbert_scores.json
     #   --hawq-budget  1.65e9
-    # - python3 Quant_GPT2.py --pci 0000:$device_address --config all_int4  --load-mode online --text "The FPGA accelerator is"
-    # - python3 Quant_bert_base.py --pci 0000:$device_address --config all_fp16
-    # - python3 Quant_bert_base.py --pci 0000:$device_address --config all_int8
-    # - python3 Quant_bert_base.py --pci 0000:$device_address --config all_int4
-    # - python3 Quant_distilBERT.py --pci 0000:$device_address --config all_fp16
-    # - python3 Quant_distilBERT.py --pci 0000:$device_address --config all_int8
-    # - python3 Quant_distilBERT.py --pci 0000:$device_address --config all_int4
+    # - python3 -m sw.models.gpt2.run --pci 0000:$device_address --config all_int4  --load-mode online --text "The FPGA accelerator is"
+    # - python3 -m sw.models.bert_base.run --pci 0000:$device_address --config all_fp16
+    # - python3 -m sw.models.bert_base.run --pci 0000:$device_address --config all_int8
+    # - python3 -m sw.models.bert_base.run --pci 0000:$device_address --config all_int4
+    # - python3 -m sw.models.distilbert.run --pci 0000:$device_address --config all_fp16
+    # - python3 -m sw.models.distilbert.run --pci 0000:$device_address --config all_int8
+    # - python3 -m sw.models.distilbert.run --pci 0000:$device_address --config all_int4
 
-    # - python3 gen_hawq_metrics_hessian.py --arch bert-base --trace-samples 4
-    - python3 Quant_bert_base.py --pci 0000:$device_address --config hawq_ilp --hawq-metrics-json hawq_metrics_bert_base_hessian.json
+    # - python3 -m sw.models.common.gen_hawq_metrics_hessian --arch bert-base --trace-samples 4
+    - python3 -m sw.models.bert_base.run --pci 0000:$device_address --config hawq_ilp --hawq-metrics-json sw/models/bert_base/hawq_metrics_bert_base_hessian.json
       --hawq-budget  1.20e10
-    - python3 Quant_bert_base.py --pci 0000:$device_address --config hawq_ilp --hawq-metrics-json hawq_metrics_bert_base_hessian.json
+    - python3 -m sw.models.bert_base.run --pci 0000:$device_address --config hawq_ilp --hawq-metrics-json sw/models/bert_base/hawq_metrics_bert_base_hessian.json
       --hawq-budget  1.15e10
-    - python3 Quant_bert_base.py --pci 0000:$device_address --config hawq_ilp --hawq-metrics-json hawq_metrics_bert_base_hessian.json
+    - python3 -m sw.models.bert_base.run --pci 0000:$device_address --config hawq_ilp --hawq-metrics-json sw/models/bert_base/hawq_metrics_bert_base_hessian.json
       --hawq-budget  1.10e10
 
-     # - python3 gen_hawq_metrics_hessian.py --arch distilbert-base-uncased --trace-samples 4
+     # - python3 -m sw.models.common.gen_hawq_metrics_hessian --arch distilbert-base-uncased --trace-samples 4
   dependencies:
     - mmult_reuse_hw
   rules:
@@ -457,5 +457,5 @@ acc_deploy:
     name: "$CI_JOB_STAGE-$CI_COMMIT_REF_NAME-$CI_COMMIT_SHORT_SHA"
     when: always
     paths:
-      # - $CI_PROJECT_DIR/driver/build/
-      - driver/
+      # - $CI_PROJECT_DIR/sw/driver/build/
+      - sw/driver/

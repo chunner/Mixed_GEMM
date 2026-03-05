@@ -2,7 +2,7 @@ import argparse
 import time
 
 import numpy as np
-import accel_ip
+from sw.driver.python_api import accel_ip
 try:
     import torch
 except ImportError:

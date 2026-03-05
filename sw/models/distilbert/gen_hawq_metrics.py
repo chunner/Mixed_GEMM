@@ -7,7 +7,7 @@ from typing import Dict, List
 import torch
 import torch.nn.functional as F
 
-from hawq_ilp import collect_linear_layer_specs
+from sw.models.common.hawq_ilp import collect_linear_layer_specs
 
 
 # ================== Runtime Config ================== #
@@ -259,7 +259,7 @@ def main():
     parser.add_argument(
         "--output",
         type=str,
-        default="driver/src/app/hawq_metrics_distilbert_scores.json",
+        default="sw/models/distilbert/hawq_metrics_distilbert_scores.json",
         help="Output JSON path.",
     )
     parser.add_argument(

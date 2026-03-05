@@ -8,7 +8,7 @@
 # - Enumerates available IP blocks in the design
 # - Maps the register interface of the matrix multiplication accelerator for control and data exchanges
 
-import accel_ip
+from sw.driver.python_api import accel_ip
 import numpy as np
 import torch
 import time

@@ -36,8 +36,8 @@ set(SOURCE_COMMON
     src/log.c
 	src/driver/xmmult_mixed.c src/driver/xmmult_mixed_tools.c
 )
-add_executable(xmmult_accel_tb src/app/xmmult_accel_tb.c ${SOURCE_COMMON})
-add_executable(xmmult_mixed_tb src/app/xmmult_mixed_tb.c ${SOURCE_COMMON})
+add_executable(xmmult_accel_tb src/tests/xmmult_accel_tb.c ${SOURCE_COMMON})
+add_executable(xmmult_mixed_tb src/tests/xmmult_mixed_tb.c ${SOURCE_COMMON})
 # add_executable(ixy-pktgen src/app/ixy-pktgen.c ${SOURCE_COMMON})
 # add_executable(ixy-fwd src/app/ixy-fwd.c ${SOURCE_COMMON})
 # add_executable(ixy-pcap src/app/ixy-pcap.c ${SOURCE_COMMON})

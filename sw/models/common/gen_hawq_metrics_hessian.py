@@ -10,8 +10,8 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from hawq_ilp import collect_linear_layer_specs
-from hf_dataset_eval import load_text_classification_dataset
+from sw.models.common.hawq_ilp import collect_linear_layer_specs
+from sw.models.common.hf_dataset_eval import load_text_classification_dataset
 
 
 # ================== Runtime Defaults ================== #
@@ -224,8 +224,15 @@ def sample_rademacher_like(t: torch.Tensor, generator: torch.Generator) -> torch
 def _resolve_output_path(output: str, arch: str) -> str:
     if output:
         return output
+    arch_to_folder = {
+        "bert-base": "bert_base",
+        "bert-large": "bert_large",
+        "distilbert": "distilbert",
+        "gpt2": "gpt2",
+    }
+    folder = arch_to_folder.get(arch, "common")
     safe_arch = arch.replace("-", "_")
-    return f"driver/src/app/hawq_metrics_{safe_arch}_hessian.json"
+    return f"sw/models/{folder}/hawq_metrics_{safe_arch}_hessian.json"
 
 
 def _build_encoded_inputs(tokenizer, texts: List[str], device: torch.device, max_length: int = 0):

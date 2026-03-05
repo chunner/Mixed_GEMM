@@ -2,7 +2,7 @@ import argparse
 import os
 import time
 
-import accel_ip
+from sw.driver.python_api import accel_ip
 import torch
 from torch.profiler import ProfilerActivity, profile
 
@@ -70,8 +70,8 @@ def configure_hf_environment(load_mode: str):
 
 configure_hf_environment(MODEL_LOAD_MODE)
 
-from hawq_ilp import collect_linear_layer_specs, solve_hawq_ilp_from_layer_specs
-from hf_dataset_eval import (
+from sw.models.common.hawq_ilp import collect_linear_layer_specs, solve_hawq_ilp_from_layer_specs
+from sw.models.common.hf_dataset_eval import (
     collect_calibration_sentences,
     evaluate_text_classification_dataset,
     load_text_classification_dataset,
@@ -79,7 +79,7 @@ from hf_dataset_eval import (
     print_text_classification_eval_summary,
 )
 from transformers import DistilBertForSequenceClassification, DistilBertTokenizer
-from tool import (
+from sw.driver.python_api.tool import (
     collect_fpga_layer_cache_status,
     compute_activation_scale,
     display_model_confidence,

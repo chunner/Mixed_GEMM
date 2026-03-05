@@ -2,7 +2,7 @@ import argparse
 import os
 import time
 
-import accel_ip
+from sw.driver.python_api import accel_ip
 import torch
 from torch.profiler import ProfilerActivity, profile
 
@@ -52,7 +52,7 @@ def configure_hf_environment(load_mode: str):
 configure_hf_environment(MODEL_LOAD_MODE)
 
 from transformers import GPT2LMHeadModel, GPT2Tokenizer
-from tool import (
+from sw.driver.python_api.tool import (
     MODE_FP16,
     MODE_FP32,
     MODE_INT4,
