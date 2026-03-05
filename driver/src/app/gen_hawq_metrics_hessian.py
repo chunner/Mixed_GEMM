@@ -284,7 +284,25 @@ def _make_model_and_tokenizer(cfg: ModelConfig, load_mode: str, model_name_overr
 
     print(f"[Model] arch={cfg.arch}, load_mode={load_mode}, source={model_name}")
     tokenizer = tokenizer_cls.from_pretrained(model_name, local_files_only=local_only)
-    model = model_cls.from_pretrained(model_name, local_files_only=local_only)
+    model_kwargs = {
+        "local_files_only": local_only,
+    }
+    # Hessian trace needs double-backward. Fused SDPA/flash attention kernels may not
+    # implement higher-order gradients on some CPU builds.
+    model_kwargs["attn_implementation"] = "eager"
+    try:
+        model = model_cls.from_pretrained(model_name, **model_kwargs)
+        print("[Model] Attention backend forced to eager for Hessian stability.")
+    except TypeError:
+        model_kwargs.pop("attn_implementation", None)
+        model = model_cls.from_pretrained(model_name, **model_kwargs)
+        if hasattr(model, "config"):
+            if hasattr(model.config, "_attn_implementation"):
+                model.config._attn_implementation = "eager"
+            if hasattr(model.config, "attn_implementation"):
+                model.config.attn_implementation = "eager"
+        print("[Model][WARN] transformers does not accept `attn_implementation` in from_pretrained; "
+              "set config attention backend to eager as fallback.")
 
     if cfg.arch == "gpt2" and tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
