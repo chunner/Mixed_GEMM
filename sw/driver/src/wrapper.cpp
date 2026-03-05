@@ -221,6 +221,137 @@ py::tuple quantize_pack_a_from_ptr(uintptr_t ptr, ssize_t m, ssize_t k, int mode
     return quantize_pack_a(view, mode);
 }
 
+py::tuple quantize_pack_a_rowwise(py::array_t<float, py::array::c_style | py::array::forcecast> a, int mode) {
+    py::buffer_info in = a.request();
+    require_2d(in, "A");
+
+    const ssize_t m = in.shape[0];
+    const ssize_t k = in.shape[1];
+    const float *src = static_cast<const float *>(in.ptr);
+
+    ssize_t words = 0;
+
+    if (mode == 0) {
+        if ((k % 2) != 0) throw std::runtime_error("FP16 A packing requires k % 2 == 0");
+        words = (m * k + 1) / 2;
+        py::array_t<uint32_t> out(words);
+        py::array_t<float> scales(m);
+        py::buffer_info out_info = out.request();
+        py::buffer_info scales_info = scales.request();
+        uint32_t *dst = static_cast<uint32_t *>(out_info.ptr);
+        float *scale_dst = static_cast<float *>(scales_info.ptr);
+        {
+            py::gil_scoped_release release;
+            for (ssize_t i = 0; i < m; ++i) {
+                scale_dst[i] = 1.0f;
+            }
+            ssize_t idx = 0;
+            for (ssize_t i = 0; i < m; ++i) {
+                for (ssize_t kw = 0; kw < k / 2; ++kw) {
+                    ssize_t base = i * k + kw * 2;
+                    uint32_t lo = float_to_half_bits(src[base]);
+                    uint32_t hi = float_to_half_bits(src[base + 1]);
+                    dst[idx++] = lo | (hi << 16);
+                }
+            }
+        }
+        return py::make_tuple(out, scales);
+    }
+
+    if (mode == 1) {
+        if ((k % 4) != 0) throw std::runtime_error("INT8 A packing requires k % 4 == 0");
+        words = (m * k + 3) / 4;
+        py::array_t<uint32_t> out(words);
+        py::array_t<float> scales(m);
+        py::buffer_info out_info = out.request();
+        py::buffer_info scales_info = scales.request();
+        uint32_t *dst = static_cast<uint32_t *>(out_info.ptr);
+        float *scale_dst = static_cast<float *>(scales_info.ptr);
+        {
+            py::gil_scoped_release release;
+            for (ssize_t i = 0; i < m; ++i) {
+                float abs_max = 0.0f;
+                const ssize_t row_base = i * k;
+                for (ssize_t j = 0; j < k; ++j) {
+                    float v = std::fabs(src[row_base + j]);
+                    if (v > abs_max) abs_max = v;
+                }
+                scale_dst[i] = (abs_max == 0.0f) ? 1.0f : (127.0f / abs_max);
+            }
+            ssize_t idx = 0;
+            for (ssize_t i = 0; i < m; ++i) {
+                const float row_scale = scale_dst[i];
+                for (ssize_t kw = 0; kw < k / 4; ++kw) {
+                    uint32_t word = 0;
+                    ssize_t base = i * k + kw * 4;
+                    for (ssize_t p = 0; p < 4; ++p) {
+                        uint32_t v = static_cast<uint8_t>(clamp_i8_round(src[base + p] * row_scale));
+                        word |= (v << (8 * p));
+                    }
+                    dst[idx++] = word;
+                }
+            }
+        }
+        return py::make_tuple(out, scales);
+    }
+
+    if (mode == 2) {
+        if ((k % 8) != 0) throw std::runtime_error("INT4 A packing requires k % 8 == 0");
+        words = (m * k + 7) / 8;
+        py::array_t<uint32_t> out(words);
+        py::array_t<float> scales(m);
+        py::buffer_info out_info = out.request();
+        py::buffer_info scales_info = scales.request();
+        uint32_t *dst = static_cast<uint32_t *>(out_info.ptr);
+        float *scale_dst = static_cast<float *>(scales_info.ptr);
+        {
+            py::gil_scoped_release release;
+            for (ssize_t i = 0; i < m; ++i) {
+                float abs_max = 0.0f;
+                const ssize_t row_base = i * k;
+                for (ssize_t j = 0; j < k; ++j) {
+                    float v = std::fabs(src[row_base + j]);
+                    if (v > abs_max) abs_max = v;
+                }
+                scale_dst[i] = (abs_max == 0.0f) ? 1.0f : (7.0f / abs_max);
+            }
+            ssize_t idx = 0;
+            for (ssize_t i = 0; i < m; ++i) {
+                const float row_scale = scale_dst[i];
+                for (ssize_t kw = 0; kw < k / 8; ++kw) {
+                    uint32_t word = 0;
+                    ssize_t base = i * k + kw * 8;
+                    for (ssize_t p = 0; p < 8; ++p) {
+                        uint32_t v = static_cast<uint8_t>(clamp_i4_round(src[base + p] * row_scale)) & 0xFu;
+                        word |= (v << (4 * p));
+                    }
+                    dst[idx++] = word;
+                }
+            }
+        }
+        return py::make_tuple(out, scales);
+    }
+
+    throw std::runtime_error("quantize_pack_a_rowwise supports only mode 0(FP16),1(INT8),2(INT4)");
+}
+
+py::tuple quantize_pack_a_rowwise_from_ptr(uintptr_t ptr, ssize_t m, ssize_t k, int mode) {
+    if (ptr == 0) {
+        throw std::runtime_error("A pointer is null");
+    }
+    if (m <= 0 || k <= 0) {
+        throw std::runtime_error("A shape must be positive");
+    }
+
+    py::array_t<float> view(
+        {m, k},
+        {static_cast<ssize_t>(sizeof(float) * k), static_cast<ssize_t>(sizeof(float))},
+        reinterpret_cast<const float *>(ptr),
+        py::none()
+    );
+    return quantize_pack_a_rowwise(view, mode);
+}
+
 py::tuple quantize_pack_bt(py::array_t<float, py::array::c_style | py::array::forcecast> b, int mode) {
     py::buffer_info in = b.request();
     require_2d(in, "B");
@@ -340,6 +471,138 @@ py::tuple quantize_pack_bt_from_ptr(uintptr_t ptr, ssize_t k, ssize_t n, int mod
         py::none()
     );
     return quantize_pack_bt(view, mode);
+}
+
+py::tuple quantize_pack_bt_colwise(py::array_t<float, py::array::c_style | py::array::forcecast> b, int mode) {
+    py::buffer_info in = b.request();
+    require_2d(in, "B");
+
+    const ssize_t k = in.shape[0];
+    const ssize_t n = in.shape[1];
+    const float *src = static_cast<const float *>(in.ptr);
+
+    ssize_t words = 0;
+
+    if (mode == 0) {
+        if ((k % 2) != 0) throw std::runtime_error("FP16 BT packing requires k % 2 == 0");
+        words = (k * n + 1) / 2;
+        py::array_t<uint32_t> out(words);
+        py::array_t<float> scales(n);
+        py::buffer_info out_info = out.request();
+        py::buffer_info scales_info = scales.request();
+        uint32_t *dst = static_cast<uint32_t *>(out_info.ptr);
+        float *scale_dst = static_cast<float *>(scales_info.ptr);
+        {
+            py::gil_scoped_release release;
+            for (ssize_t j = 0; j < n; ++j) {
+                scale_dst[j] = 1.0f;
+            }
+            ssize_t idx = 0;
+            for (ssize_t j = 0; j < n; ++j) {
+                for (ssize_t kw = 0; kw < k / 2; ++kw) {
+                    ssize_t row0 = kw * 2;
+                    ssize_t row1 = row0 + 1;
+                    uint32_t lo = float_to_half_bits(src[row0 * n + j]);
+                    uint32_t hi = float_to_half_bits(src[row1 * n + j]);
+                    dst[idx++] = lo | (hi << 16);
+                }
+            }
+        }
+        return py::make_tuple(out, scales);
+    }
+
+    if (mode == 1) {
+        if ((k % 4) != 0) throw std::runtime_error("INT8 BT packing requires k % 4 == 0");
+        words = (k * n + 3) / 4;
+        py::array_t<uint32_t> out(words);
+        py::array_t<float> scales(n);
+        py::buffer_info out_info = out.request();
+        py::buffer_info scales_info = scales.request();
+        uint32_t *dst = static_cast<uint32_t *>(out_info.ptr);
+        float *scale_dst = static_cast<float *>(scales_info.ptr);
+        {
+            py::gil_scoped_release release;
+            for (ssize_t j = 0; j < n; ++j) {
+                float abs_max = 0.0f;
+                for (ssize_t i = 0; i < k; ++i) {
+                    float v = std::fabs(src[i * n + j]);
+                    if (v > abs_max) abs_max = v;
+                }
+                scale_dst[j] = (abs_max == 0.0f) ? 1.0f : (127.0f / abs_max);
+            }
+            ssize_t idx = 0;
+            for (ssize_t j = 0; j < n; ++j) {
+                const float col_scale = scale_dst[j];
+                for (ssize_t kw = 0; kw < k / 4; ++kw) {
+                    uint32_t word = 0;
+                    ssize_t base = kw * 4;
+                    for (ssize_t p = 0; p < 4; ++p) {
+                        ssize_t row = base + p;
+                        uint32_t v = static_cast<uint8_t>(clamp_i8_round(src[row * n + j] * col_scale));
+                        word |= (v << (8 * p));
+                    }
+                    dst[idx++] = word;
+                }
+            }
+        }
+        return py::make_tuple(out, scales);
+    }
+
+    if (mode == 2) {
+        if ((k % 8) != 0) throw std::runtime_error("INT4 BT packing requires k % 8 == 0");
+        words = (k * n + 7) / 8;
+        py::array_t<uint32_t> out(words);
+        py::array_t<float> scales(n);
+        py::buffer_info out_info = out.request();
+        py::buffer_info scales_info = scales.request();
+        uint32_t *dst = static_cast<uint32_t *>(out_info.ptr);
+        float *scale_dst = static_cast<float *>(scales_info.ptr);
+        {
+            py::gil_scoped_release release;
+            for (ssize_t j = 0; j < n; ++j) {
+                float abs_max = 0.0f;
+                for (ssize_t i = 0; i < k; ++i) {
+                    float v = std::fabs(src[i * n + j]);
+                    if (v > abs_max) abs_max = v;
+                }
+                scale_dst[j] = (abs_max == 0.0f) ? 1.0f : (7.0f / abs_max);
+            }
+            ssize_t idx = 0;
+            for (ssize_t j = 0; j < n; ++j) {
+                const float col_scale = scale_dst[j];
+                for (ssize_t kw = 0; kw < k / 8; ++kw) {
+                    uint32_t word = 0;
+                    ssize_t base = kw * 8;
+                    for (ssize_t p = 0; p < 8; ++p) {
+                        ssize_t row = base + p;
+                        uint32_t v = static_cast<uint8_t>(clamp_i4_round(src[row * n + j] * col_scale)) & 0xFu;
+                        word |= (v << (4 * p));
+                    }
+                    dst[idx++] = word;
+                }
+            }
+        }
+        return py::make_tuple(out, scales);
+    }
+
+    throw std::runtime_error("quantize_pack_bt_colwise supports only mode 0(FP16),1(INT8),2(INT4)");
+}
+
+py::tuple quantize_pack_bt_colwise_from_ptr(uintptr_t ptr, ssize_t k, ssize_t n, int mode) {
+    if (ptr == 0) {
+        throw std::runtime_error("B pointer is null");
+    }
+    if (k <= 0 || n <= 0) {
+        throw std::runtime_error("B shape must be positive");
+    }
+
+    py::array_t<float> view(
+        {k, n},
+        {static_cast<ssize_t>(sizeof(float) * n), static_cast<ssize_t>(sizeof(float))},
+        reinterpret_cast<const float *>(ptr),
+        py::none()
+    );
+    return quantize_pack_bt_colwise(view, mode);
 }
 
 py::dict xmmult_mixed_bcache_stats(XMmult_mixed *InstancePtr) {
@@ -606,4 +869,8 @@ PYBIND11_MODULE(accel_ip, m) {
     m.def("quantize_pack_bt", &quantize_pack_bt, "Quantize+pack B(k, n) in BT layout for mode 0/1/2, returns (packed, scale)");
     m.def("quantize_pack_a_from_ptr", &quantize_pack_a_from_ptr, "Quantize+pack A from float32 CPU pointer, returns (packed, scale)");
     m.def("quantize_pack_bt_from_ptr", &quantize_pack_bt_from_ptr, "Quantize+pack B(k, n) BT from float32 CPU pointer, returns (packed, scale)");
+    m.def("quantize_pack_a_rowwise", &quantize_pack_a_rowwise, "Quantize+pack A(m, k) with per-row scale, returns (packed, scale_row)");
+    m.def("quantize_pack_bt_colwise", &quantize_pack_bt_colwise, "Quantize+pack B(k, n) BT with per-column scale, returns (packed, scale_col)");
+    m.def("quantize_pack_a_rowwise_from_ptr", &quantize_pack_a_rowwise_from_ptr, "Quantize+pack A from float32 CPU pointer with per-row scale, returns (packed, scale_row)");
+    m.def("quantize_pack_bt_colwise_from_ptr", &quantize_pack_bt_colwise_from_ptr, "Quantize+pack B(k, n) BT from float32 CPU pointer with per-column scale, returns (packed, scale_col)");
 }

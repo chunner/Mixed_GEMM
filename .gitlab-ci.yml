@@ -417,6 +417,7 @@ acc_deploy:
     - bash build_pylib.sh
     - cd $CI_PROJECT_DIR
     # - python3 -m pip install --no-cache-dir datasets
+    - python3 -m pip install protobuf
     # - python3 -m sw.models.benchmarks.matmul --pci 0000:$device_address --m 64 --n 768 --k 3072 --mode all --torch-input numpy
     # - python3 -m sw.models.distilbert.gen_hawq_metrics
     #   --load-mode online 
@@ -443,7 +444,7 @@ acc_deploy:
     #   --hawq-budget  1.10e10
 
     # - python3 -m sw.models.common.gen_hawq_metrics_hessian --arch distilbert-base-uncased --trace-samples 4
-    - apt-get update && apt-get install -y git-lfs
+    # - apt-get update && apt-get install -y git-lfs
     - git lfs install
     - git lfs pull
     - git lfs ls-files

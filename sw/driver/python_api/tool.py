@@ -45,6 +45,14 @@ CPP_BSLOT_CACHE_AVAILABLE = all(
 )
 CPP_BSLOT_STATS_AVAILABLE = hasattr(accel_ip, "xmmult_mixed_bcache_stats")
 
+CPP_GROUPWISE_TORCH_PTR_QUANT_PACKERS_AVAILABLE = all(
+    hasattr(accel_ip, name)
+    for name in (
+        "quantize_pack_a_rowwise_from_ptr",
+        "quantize_pack_bt_colwise_from_ptr",
+    )
+)
+
 
 def _select_mode_for_path(curr_path, config_map):
     """
@@ -72,6 +80,10 @@ def _to_numpy_contiguous(tensor: torch.Tensor, dtype):
     return np.ascontiguousarray(tensor.detach().cpu().numpy().astype(dtype, copy=False))
 
 
+def _to_numpy_f32_contiguous(array_like) -> np.ndarray:
+    return np.ascontiguousarray(np.asarray(array_like, dtype=np.float32))
+
+
 def _to_cpu_contiguous_f32_tensor(tensor: torch.Tensor) -> torch.Tensor:
     """
     Return a CPU contiguous float32 tensor suitable for passing to C++ via data_ptr().
@@ -84,6 +96,40 @@ def _to_cpu_contiguous_f32_tensor(tensor: torch.Tensor) -> torch.Tensor:
     if not t.is_contiguous():
         t = t.contiguous()
     return t
+
+
+def _required_group_k_multiple(mode: int) -> int:
+    if mode == MODE_INT8:
+        return 128
+    if mode == MODE_INT4:
+        return 256
+    return 1
+
+
+def _validate_group_k(mode: int, k: int, group_k: int):
+    if group_k <= 0:
+        raise ValueError(f"group_k must be > 0, got group_k={group_k}")
+    if k % group_k != 0:
+        raise ValueError(
+            f"Invalid group_k for grouped quantization: mode={mode}, K={k}, group_k={group_k}, "
+            f"required K % group_k == 0"
+        )
+    required_multiple = _required_group_k_multiple(mode)
+    if group_k % required_multiple != 0:
+        raise ValueError(
+            f"Invalid group_k alignment: mode={mode}, K={k}, group_k={group_k}, "
+            f"required_multiple={required_multiple}"
+        )
+
+
+def _ensure_groupwise_packers_available():
+    if CPP_GROUPWISE_TORCH_PTR_QUANT_PACKERS_AVAILABLE:
+        return
+    raise RuntimeError(
+        "accel_ip is missing group-wise quantize/pack interfaces "
+        "(quantize_pack_a_rowwise_from_ptr, quantize_pack_bt_colwise_from_ptr). "
+        "Rebuild and deploy the updated extension module."
+    )
 
 
 def _quantize_and_pack_a_for_fpga(x_m_by_k: torch.Tensor, mode: int):
@@ -122,6 +168,46 @@ def _quantize_and_pack_bt_for_fpga(b_k_by_n: torch.Tensor, mode: int):
     raise ValueError(f"Unsupported mode: {mode}")
 
 
+def _quantize_and_pack_a_rowwise_for_fpga(x_m_by_k: torch.Tensor, mode: int):
+    """
+    Quantize + pack activation matrix A(m, k) using per-row scales.
+
+    Returns:
+      packed_a (np.ndarray), scale_row (np.ndarray shape [m], float32)
+    """
+    if mode in (MODE_INT8, MODE_INT4, MODE_FP16):
+        _ensure_groupwise_packers_available()
+        x_f32 = _to_cpu_contiguous_f32_tensor(x_m_by_k)
+        m, k = x_f32.shape
+        packed_a, scale_row = accel_ip.quantize_pack_a_rowwise_from_ptr(x_f32.data_ptr(), m, k, mode)
+        return packed_a, _to_numpy_f32_contiguous(scale_row)
+
+    if mode == MODE_FP32:
+        m = int(x_m_by_k.shape[0])
+        return _to_numpy_contiguous(x_m_by_k, np.float32), np.ones((m,), dtype=np.float32)
+    raise ValueError(f"Unsupported mode: {mode}")
+
+
+def _quantize_and_pack_bt_colwise_for_fpga(b_k_by_n: torch.Tensor, mode: int):
+    """
+    Quantize + pack BT matrix B(k, n) using per-column scales.
+
+    Returns:
+      packed_bt (np.ndarray), scale_col (np.ndarray shape [n], float32)
+    """
+    if mode in (MODE_INT8, MODE_INT4, MODE_FP16):
+        _ensure_groupwise_packers_available()
+        b_f32 = _to_cpu_contiguous_f32_tensor(b_k_by_n)
+        k, n = b_f32.shape
+        packed_bt, scale_col = accel_ip.quantize_pack_bt_colwise_from_ptr(b_f32.data_ptr(), k, n, mode)
+        return packed_bt, _to_numpy_f32_contiguous(scale_col)
+
+    if mode == MODE_FP32:
+        n = int(b_k_by_n.shape[1])
+        return _to_numpy_contiguous(b_k_by_n, np.float32), np.ones((n,), dtype=np.float32)
+    raise ValueError(f"Unsupported mode: {mode}")
+
+
 def _prepare_packed_weight(weight_n_by_k: torch.Tensor, mode: int):
     """
     Convert PyTorch Linear weight [n, k] into accelerator-ready packed B^T layout.
@@ -132,6 +218,28 @@ def _prepare_packed_weight(weight_n_by_k: torch.Tensor, mode: int):
     weight_t = weight_n_by_k.t().contiguous()  # [n, k] -> [k, n]
     packed_weight, scale_wt = _quantize_and_pack_bt_for_fpga(weight_t, mode)
     return packed_weight, scale_wt
+
+
+def _prepare_packed_weight_groupwise(weight_n_by_k: torch.Tensor, mode: int, group_k: int):
+    """
+    Group-wise weight preprocessing on B^T[k, n] with per-column scales per K-group.
+
+    Returns:
+      packed_weight_groups (List[np.ndarray]), scale_wt_groups (List[np.ndarray shape [n]])
+    """
+    weight_t = _to_cpu_contiguous_f32_tensor(weight_n_by_k.t().contiguous())  # [n, k] -> [k, n]
+    k, _n = weight_t.shape
+    _validate_group_k(mode, int(k), int(group_k))
+
+    packed_weight_groups = []
+    scale_wt_groups = []
+    for start in range(0, int(k), int(group_k)):
+        end = start + int(group_k)
+        w_group = weight_t[start:end, :].contiguous()
+        packed_group, scale_wt_col = _quantize_and_pack_bt_colwise_for_fpga(w_group, mode)
+        packed_weight_groups.append(packed_group)
+        scale_wt_groups.append(scale_wt_col)
+    return packed_weight_groups, scale_wt_groups
 
 
 def _execute_mixed(accel, a_ptr, b_ptr, c_ptr, m, n, k, mode, a_size, b_size, c_size):
@@ -202,6 +310,9 @@ class FPGAMatMulFunction(Function):
         scale_wt=None,
         verbose=False,
         device_b_slot_id=-1,
+        group_k=0,
+        packed_weight_groups=None,
+        scale_wt_groups=None,
     ):
         """
         input:  shape (m, k) or (B, S, k)
@@ -227,49 +338,101 @@ class FPGAMatMulFunction(Function):
         if verbose:
             print(f"[FPGAMatMulFunction] m={m}, n={n}, k={k}")
 
-        # Preprocess weight (prefer cached packed buffer from FPGALinear).
-        use_b_slot = device_b_slot_id is not None and device_b_slot_id >= 0
+        grouped_exec = mode in (MODE_INT8, MODE_INT4) and int(group_k) > 0
 
-        if scale_wt is None or (not use_b_slot and packed_weight is None):
-            packed_weight, scale_wt = _prepare_packed_weight(weight, mode)
+        if grouped_exec:
+            _validate_group_k(mode, int(k), int(group_k))
+            _ensure_groupwise_packers_available()
 
-        # Quantize and pack input activation matrix A(m, k).
-        packed_input, scale_in = _quantize_and_pack_a_for_fpga(input_flat, mode)
+            if packed_weight_groups is None or scale_wt_groups is None:
+                packed_weight_groups, scale_wt_groups = _prepare_packed_weight_groupwise(weight, mode, int(group_k))
 
-        # Hardware output dtype depends on accumulation precision.
-        hw_output_dtype = torch.int32 if mode in (MODE_INT8, MODE_INT4) else torch.float32
-        hw_output = torch.zeros((m, n), dtype=hw_output_dtype, device="cpu").contiguous()
+            if len(packed_weight_groups) != len(scale_wt_groups):
+                raise RuntimeError(
+                    f"Invalid grouped weight cache: packed_groups={len(packed_weight_groups)}, "
+                    f"scale_groups={len(scale_wt_groups)}"
+                )
 
-        # Single accelerator call (no chunking).
-        if use_b_slot:
-            _execute_mixed_bslot(
-                instance_ptr,
-                packed_input.ctypes.data,
-                int(device_b_slot_id),
-                hw_output.data_ptr(),
-                m,
-                n,
-                k,
-                mode,
-                packed_input.nbytes,
-                hw_output.nbytes,
-            )
+            x_f32 = _to_cpu_contiguous_f32_tensor(input_flat)
+            output = torch.zeros((m, n), dtype=torch.float32, device="cpu").contiguous()
+
+            num_groups = k // int(group_k)
+            if num_groups != len(packed_weight_groups):
+                raise RuntimeError(
+                    f"Grouped cache size mismatch: mode={mode}, K={k}, group_k={group_k}, "
+                    f"expected_groups={num_groups}, got={len(packed_weight_groups)}"
+                )
+
+            for group_idx in range(num_groups):
+                start = group_idx * int(group_k)
+                end = start + int(group_k)
+                x_group = x_f32[:, start:end].contiguous()
+                packed_input, scale_in_row = _quantize_and_pack_a_rowwise_for_fpga(x_group, mode)
+
+                hw_output = torch.zeros((m, n), dtype=torch.int32, device="cpu").contiguous()
+                packed_weight_group = packed_weight_groups[group_idx]
+                _execute_mixed(
+                    instance_ptr,
+                    packed_input.ctypes.data,
+                    packed_weight_group.ctypes.data,
+                    hw_output.data_ptr(),
+                    m,
+                    n,
+                    int(group_k),
+                    mode,
+                    packed_input.nbytes,
+                    packed_weight_group.nbytes,
+                    hw_output.nbytes,
+                )
+
+                scale_in_t = torch.from_numpy(_to_numpy_f32_contiguous(scale_in_row)).view(m, 1)
+                scale_w_t = torch.from_numpy(_to_numpy_f32_contiguous(scale_wt_groups[group_idx])).view(1, n)
+                output += hw_output.float() / (scale_in_t * scale_w_t)
         else:
-            _execute_mixed(
-                instance_ptr,
-                packed_input.ctypes.data,
-                packed_weight.ctypes.data,
-                hw_output.data_ptr(),
-                m,
-                n,
-                k,
-                mode,
-                packed_input.nbytes,
-                packed_weight.nbytes,
-                hw_output.nbytes,
-            )
+            # Preprocess weight (prefer cached packed buffer from FPGALinear).
+            use_b_slot = device_b_slot_id is not None and device_b_slot_id >= 0
 
-        output = dequantize_tensor(hw_output, scale_in * scale_wt, mode)
+            if scale_wt is None or (not use_b_slot and packed_weight is None):
+                packed_weight, scale_wt = _prepare_packed_weight(weight, mode)
+
+            # Quantize and pack input activation matrix A(m, k).
+            packed_input, scale_in = _quantize_and_pack_a_for_fpga(input_flat, mode)
+
+            # Hardware output dtype depends on accumulation precision.
+            hw_output_dtype = torch.int32 if mode in (MODE_INT8, MODE_INT4) else torch.float32
+            hw_output = torch.zeros((m, n), dtype=hw_output_dtype, device="cpu").contiguous()
+
+            # Single accelerator call (no chunking).
+            if use_b_slot:
+                _execute_mixed_bslot(
+                    instance_ptr,
+                    packed_input.ctypes.data,
+                    int(device_b_slot_id),
+                    hw_output.data_ptr(),
+                    m,
+                    n,
+                    k,
+                    mode,
+                    packed_input.nbytes,
+                    hw_output.nbytes,
+                )
+            else:
+                _execute_mixed(
+                    instance_ptr,
+                    packed_input.ctypes.data,
+                    packed_weight.ctypes.data,
+                    hw_output.data_ptr(),
+                    m,
+                    n,
+                    k,
+                    mode,
+                    packed_input.nbytes,
+                    packed_weight.nbytes,
+                    hw_output.nbytes,
+                )
+
+            output = dequantize_tensor(hw_output, scale_in * scale_wt, mode)
+
         if bias is not None:
             output += bias.unsqueeze(0)
         output = output.view(*orig_shape[:-1], n)
@@ -281,7 +444,7 @@ class FPGAMatMulFunction(Function):
 
 
 class FPGALinear(nn.Module):
-    def __init__(self, original_linear, mode, instance_ptr, verbose=FPGA_VERBOSE):
+    def __init__(self, original_linear, mode, instance_ptr, verbose=FPGA_VERBOSE, group_k=0):
         super().__init__()
         self.in_features = original_linear.in_features
         self.out_features = original_linear.out_features
@@ -296,30 +459,55 @@ class FPGALinear(nn.Module):
         self.mode = mode
         self.instance_ptr = instance_ptr
         self.verbose = verbose
+        requested_group_k = int(group_k)
+        self.group_k = requested_group_k if self.mode in (MODE_INT8, MODE_INT4) and requested_group_k > 0 else 0
+        self._group_mode_enabled = self.group_k > 0
 
         # Host-side cache for packed weights; avoids re-quantizing/re-packing every forward.
         self._cached_packed_weight = None
         self._cached_scale_wt = None
         self._cached_weight_version = None
         self._cached_mode = None
+        self._cached_group_packed_weights = None
+        self._cached_group_scale_wt = None
+        self._cached_group_weight_version = None
+        self._cached_group_mode = None
+        self._cached_group_k = None
 
         self._device_b_slot_id = -1
-        self._device_b_slot_enabled = ENABLE_DEVICE_B_SLOT_CACHE and CPP_BSLOT_CACHE_AVAILABLE and self.mode != MODE_FP32
+        self._device_b_slot_enabled = (
+            ENABLE_DEVICE_B_SLOT_CACHE
+            and CPP_BSLOT_CACHE_AVAILABLE
+            and self.mode != MODE_FP32
+            and not self._group_mode_enabled
+        )
         self._device_b_slot_loaded = False
         self._device_b_slot_failed = False
 
         if ENABLE_WEIGHT_PACK_CACHE:
-            self._get_weight_cache()
+            if self._group_mode_enabled:
+                self._get_group_weight_cache()
+            else:
+                self._get_weight_cache()
         if self._device_b_slot_enabled:
             self._ensure_device_b_slot()
 
     def get_cache_status(self):
-        packed_weight_bytes = 0
-        if self._cached_packed_weight is not None:
-            packed_weight_bytes = int(self._cached_packed_weight.nbytes)
+        if self._group_mode_enabled:
+            packed_weight_bytes = int(
+                sum(buf.nbytes for buf in (self._cached_group_packed_weights or []))
+            )
+            host_weight_cached = self._cached_group_packed_weights is not None
+        else:
+            packed_weight_bytes = 0
+            if self._cached_packed_weight is not None:
+                packed_weight_bytes = int(self._cached_packed_weight.nbytes)
+            host_weight_cached = self._cached_packed_weight is not None
         return {
             "mode": int(self.mode),
-            "host_weight_cached": self._cached_packed_weight is not None,
+            "group_k": int(self.group_k),
+            "group_mode_enabled": bool(self._group_mode_enabled),
+            "host_weight_cached": host_weight_cached,
             "packed_weight_bytes": packed_weight_bytes,
             "device_b_slot_enabled": bool(self._device_b_slot_enabled),
             "device_b_slot_id": int(self._device_b_slot_id),
@@ -332,13 +520,18 @@ class FPGALinear(nn.Module):
         self._cached_scale_wt = None
         self._cached_weight_version = None
         self._cached_mode = None
+        self._cached_group_packed_weights = None
+        self._cached_group_scale_wt = None
+        self._cached_group_weight_version = None
+        self._cached_group_mode = None
+        self._cached_group_k = None
         self._device_b_slot_loaded = False
 
     def _ensure_device_b_slot(self):
         """
         Allocate and/or load the current layer's packed weight into a device-side B cache slot.
         """
-        if not self._device_b_slot_enabled or self._device_b_slot_failed:
+        if not self._device_b_slot_enabled or self._device_b_slot_failed or self._group_mode_enabled:
             return False
 
         packed_weight, _ = self._get_weight_cache()
@@ -375,6 +568,9 @@ class FPGALinear(nn.Module):
         return True
 
     def _get_weight_cache(self):
+        if self._group_mode_enabled:
+            raise RuntimeError("Scalar weight cache should not be used when group_k > 0.")
+
         if not ENABLE_WEIGHT_PACK_CACHE:
             return _prepare_packed_weight(self.weight, self.mode)
 
@@ -401,7 +597,50 @@ class FPGALinear(nn.Module):
 
         return packed_weight, scale_wt
 
+    def _get_group_weight_cache(self):
+        if not self._group_mode_enabled:
+            raise RuntimeError("Group weight cache requested while group mode is disabled.")
+
+        if not ENABLE_WEIGHT_PACK_CACHE:
+            return _prepare_packed_weight_groupwise(self.weight, self.mode, self.group_k)
+
+        weight_version = getattr(self.weight, "_version", None)
+        cache_valid = (
+            self._cached_group_packed_weights is not None
+            and self._cached_group_scale_wt is not None
+            and self._cached_group_mode == self.mode
+            and self._cached_group_weight_version == weight_version
+            and self._cached_group_k == self.group_k
+        )
+        if cache_valid:
+            return self._cached_group_packed_weights, self._cached_group_scale_wt
+
+        packed_weights, scale_wt_groups = _prepare_packed_weight_groupwise(self.weight, self.mode, self.group_k)
+        self._cached_group_packed_weights = packed_weights
+        self._cached_group_scale_wt = scale_wt_groups
+        self._cached_group_weight_version = weight_version
+        self._cached_group_mode = self.mode
+        self._cached_group_k = self.group_k
+        return packed_weights, scale_wt_groups
+
     def forward(self, input):
+        if self._group_mode_enabled:
+            packed_weight_groups, scale_wt_groups = self._get_group_weight_cache()
+            return FPGAMatMulFunction.apply(
+                input,
+                self.weight,
+                self.bias,
+                self.instance_ptr,
+                self.mode,
+                None,
+                None,
+                self.verbose,
+                -1,
+                self.group_k,
+                packed_weight_groups,
+                scale_wt_groups,
+            )
+
         packed_weight, scale_wt = self._get_weight_cache()
         if self._device_b_slot_enabled and not self._device_b_slot_loaded and not self._device_b_slot_failed:
             self._ensure_device_b_slot()
@@ -416,6 +655,9 @@ class FPGALinear(nn.Module):
             scale_wt,
             self.verbose,
             device_b_slot_id,
+            0,
+            None,
+            None,
         )
 
 
@@ -464,7 +706,7 @@ def convert_hf_conv1d_to_linear(model, path="", verbose=True):
     return converted
 
 
-def replace_linear_layers(model, config_map, instance_ptr, path=""):
+def replace_linear_layers(model, config_map, instance_ptr, path="", group_k=0):
     """
     Recursively replace `nn.Linear` layers with `FPGALinear`.
 
@@ -473,6 +715,7 @@ def replace_linear_layers(model, config_map, instance_ptr, path=""):
       config_map:  dict[layer_name_substring -> mode]
       instance_ptr: FPGA device handle
       path:        internal recursive path
+      group_k:     global K-group size for INT8/INT4 grouped quantization (0 disables group mode)
     """
     if path == "" and ENABLE_DEVICE_B_SLOT_CACHE and CPP_BSLOT_CACHE_AVAILABLE:
         accel_ip.xmmult_mixed_bcache_reset(instance_ptr)
@@ -486,17 +729,17 @@ def replace_linear_layers(model, config_map, instance_ptr, path=""):
 
             if selected_mode != MODE_FP32:
                 print(f"Replacing {curr_path} with FPGA mode {selected_mode}")
-                fpga_layer = FPGALinear(module, selected_mode, instance_ptr)
+                fpga_layer = FPGALinear(module, selected_mode, instance_ptr, group_k=group_k)
                 setattr(model, name, fpga_layer)
         else:
-            replace_linear_layers(module, config_map, instance_ptr, curr_path)
+            replace_linear_layers(module, config_map, instance_ptr, curr_path, group_k=group_k)
 
 
-def replace_bert_layers(model, config_map, instance_ptr, path=""):
+def replace_bert_layers(model, config_map, instance_ptr, path="", group_k=0):
     """
     Backward-compatible alias. Prefer `replace_linear_layers` for new code.
     """
-    return replace_linear_layers(model, config_map, instance_ptr, path)
+    return replace_linear_layers(model, config_map, instance_ptr, path, group_k=group_k)
 
 
 def get_device_bcache_stats(instance_ptr):

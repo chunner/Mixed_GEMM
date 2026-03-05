@@ -117,6 +117,12 @@ def parse_args():
         help="Run dataset evaluation or single-sentence inference",
     )
     parser.add_argument("--text", type=str, default=TEST_SENTENCE, help="Input text in single mode")
+    parser.add_argument(
+        "--group-k",
+        type=int,
+        default=0,
+        help="Global K-group size for INT8/INT4 grouped quantization; 0 disables group mode.",
+    )
     return parser.parse_args()
 
 
@@ -346,6 +352,7 @@ def print_run_config(args):
     print(f"Model Load Mode  : {args.load_mode}")
     print(f"Baseline Preset  : {BASELINE_CONFIG_PRESET}")
     print(f"Config Preset    : {args.config}")
+    print(f"Group K          : {args.group_k}")
     print(f"Profiler Enabled : {PROFILE_ENABLED}")
     print(f"Eval Mode        : {args.eval_mode}")
 
@@ -418,7 +425,7 @@ def main():
     print("\n================== Baseline Config ==================")
     print(f"Preset ({BASELINE_CONFIG_PRESET}): {summarize_config(baseline_config_map)}")
     print(f"Replaced Layers: {len(baseline_config_map)}")
-    replace_bert_layers(baseline_model, baseline_config_map, accel_ptr, path="")
+    replace_bert_layers(baseline_model, baseline_config_map, accel_ptr, path="", group_k=args.group_k)
     if enable_single_profile:
         register_bert_qkv_profiling_hooks(baseline_model)
 
@@ -458,7 +465,7 @@ def main():
     print(f"Preset Summary: {summarize_config(target_config_map)}")
     if target_config_map:
         print(f"Replaced Layers: {len(target_config_map)}")
-        replace_bert_layers(target_model, target_config_map, accel_ptr, path="")
+        replace_bert_layers(target_model, target_config_map, accel_ptr, path="", group_k=args.group_k)
     else:
         print("Skip FPGA replacement (config is empty).")
     if enable_single_profile:
