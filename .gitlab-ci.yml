@@ -441,14 +441,17 @@ acc_deploy:
     # - python3 Quant_distilBERT.py --pci 0000:$device_address --config all_int4
 
     # - python3 gen_hawq_metrics_hessian.py --arch bert-base --trace-samples 4
-    - python3 Quant_bert_base.py --pci 0000:$device_address --config hawq_ilp --hawq-metrics-json hawq_metrics_bert_base_hessian.json
-      --hawq-budget  1.20e10
-    - python3 Quant_bert_base.py --pci 0000:$device_address --config hawq_ilp --hawq-metrics-json hawq_metrics_bert_base_hessian.json
-      --hawq-budget  1.15e10
-    - python3 Quant_bert_base.py --pci 0000:$device_address --config hawq_ilp --hawq-metrics-json hawq_metrics_bert_base_hessian.json
-      --hawq-budget  1.10e10
+    # - python3 Quant_bert_base.py --pci 0000:$device_address --config hawq_ilp --hawq-metrics-json hawq_metrics_bert_base_hessian.json
+    #   --hawq-budget  1.20e10
+    # - python3 Quant_bert_base.py --pci 0000:$device_address --config hawq_ilp --hawq-metrics-json hawq_metrics_bert_base_hessian.json
+    #   --hawq-budget  1.15e10
+    # - python3 Quant_bert_base.py --pci 0000:$device_address --config hawq_ilp --hawq-metrics-json hawq_metrics_bert_base_hessian.json
+    #   --hawq-budget  1.10e10
 
      # - python3 gen_hawq_metrics_hessian.py --arch distilbert-base-uncased --trace-samples 4
+    - python3 gen_hawq_metrics_hil.py --pci 0000:$device_address --arch bert-base --output hawq_metrics_bert_base_hil.json
+    - python3 Quant_bert_base.py --pci 0000:$device_address --config hawq_ilp --hawq-metrics-json hawq_metrics_bert_base_hil.json
+      --hawq-budget  1.20e10
   dependencies:
     - mmult_reuse_hw
   rules:
