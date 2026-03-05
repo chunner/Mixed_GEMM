@@ -387,6 +387,21 @@ mmult_reuse_hw:
       # - $CI_PROJECT_DIR/hw/mmult/MatMul_SA/solution1/syn/report/mmult_accel_csynth.rpt
   dependencies:
     - mmult_bit_gen
+    - prepare_hf_assets
+  
+prepare_hf_assets:
+  image: gitlab.agileserve.org.cn:15050/ucas-cod-2021-dev/cod-lab:reuse-check
+  stage: reuse
+  script:
+    - echo "$CI_COMMIT_SHA" > assets_version
+  rules:
+    - if: '$TARGET_DESIGN == "run_bert"'
+  artifacts:
+    name: "$CI_JOB_STAGE-$CI_COMMIT_REF_NAME-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - assets_version
+      - third_party/huggingface/datasets/
+  
 
 acc_deploy:
   stage: fpga_run
