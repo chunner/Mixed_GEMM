@@ -405,13 +405,7 @@ acc_deploy:
     - sh mask-pcie-error.sh 0000:$device_address
     - sh program_fpga.sh deploy_bitstream.tcl $CI_PROJECT_DIR/hw/pcie_mmult_wrapper.bit $BD_index
     - sh rescan-pci.sh $device_address
-    # - cd ../cdma/src
-    # - python3 setup.py build_ext --inplace
-    # - cp *.so ./app/
-    # - cd ./app
-    # - bash ../../setup-hugetlbfs.sh
-    # - PCI_ADDR=0000:$device_address python3 -m sw.models.distilbert.run
-    # # - PCI_ADDR=0000:$device_address python3 matmul.py
+
     - cd ../sw/driver
     - bash setup-hugetlbfs.sh
     - mkdir -p build
@@ -441,14 +435,15 @@ acc_deploy:
     # - python3 -m sw.models.distilbert.run --pci 0000:$device_address --config all_int4
 
     # - python3 -m sw.models.common.gen_hawq_metrics_hessian --arch bert-base --trace-samples 4
-    - python3 -m sw.models.bert_base.run --pci 0000:$device_address --config hawq_ilp --hawq-metrics-json sw/models/bert_base/hawq_metrics_bert_base_hessian.json
-      --hawq-budget  1.20e10
-    - python3 -m sw.models.bert_base.run --pci 0000:$device_address --config hawq_ilp --hawq-metrics-json sw/models/bert_base/hawq_metrics_bert_base_hessian.json
-      --hawq-budget  1.15e10
-    - python3 -m sw.models.bert_base.run --pci 0000:$device_address --config hawq_ilp --hawq-metrics-json sw/models/bert_base/hawq_metrics_bert_base_hessian.json
-      --hawq-budget  1.10e10
+    # - python3 -m sw.models.bert_base.run --pci 0000:$device_address --config hawq_ilp --hawq-metrics-json sw/models/bert_base/hawq_metrics_bert_base_hessian.json
+    #   --hawq-budget  1.20e10
+    # - python3 -m sw.models.bert_base.run --pci 0000:$device_address --config hawq_ilp --hawq-metrics-json sw/models/bert_base/hawq_metrics_bert_base_hessian.json
+    #   --hawq-budget  1.15e10
+    # - python3 -m sw.models.bert_base.run --pci 0000:$device_address --config hawq_ilp --hawq-metrics-json sw/models/bert_base/hawq_metrics_bert_base_hessian.json
+    #   --hawq-budget  1.10e10
 
-     # - python3 -m sw.models.common.gen_hawq_metrics_hessian --arch distilbert-base-uncased --trace-samples 4
+    # - python3 -m sw.models.common.gen_hawq_metrics_hessian --arch distilbert-base-uncased --trace-samples 4
+    - python3 -m sw.models.bert_base.run --pci 0000:$device_address --config all_int8
   dependencies:
     - mmult_reuse_hw
   rules:
