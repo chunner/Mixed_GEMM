@@ -155,7 +155,7 @@ def generate_layerwise_fpga_latency_profile(
     Build a layer-wise latency table by replaying each candidate layer on target hardware.
     """
     if mode_name_map is None:
-        mode_name_map = {0: "FP16", 1: "INT8", 2: "INT4"}
+        raise ValueError("A mode_name_map must be provided to label latency results.")
 
     if not layer_specs:
         raise RuntimeError("No candidate layers were provided for hardware latency profiling.")
@@ -224,6 +224,13 @@ def generate_layerwise_fpga_latency_profile(
         },
         "layers": layers_payload,
     }
+
+    if print_summary:
+        total_parts = [
+            f"all_{mode_name.lower()}={totals_by_mode[mode_name]:.3f} ms"
+            for mode_name in [_mode_label(mode, mode_name_map) for mode in search_modes]
+        ]
+        print("[LatencyProfile] total linear-layer latency: " + ", ".join(total_parts))
 
     if output_path:
         os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)

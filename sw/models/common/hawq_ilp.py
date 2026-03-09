@@ -485,11 +485,19 @@ def solve_hawq_ilp_from_layer_specs(
         print(f"Budget Used    : {solution['total_cost']}")
         print(f"Objective Score: {solution['objective_score']}")
         print(f"Layers Searched: {len(layer_candidates)}")
-        baseline_parts = [
-            f"{mode_name_map[int(mode)]}={cost_totals[int(mode)]:.3f}"
-            for mode in search_modes
-        ]
-        print(f"All-{budget_kind} Baselines: {', '.join(baseline_parts)}")
+        if budget_kind == "hw_latency":
+            baseline_parts = [
+                f"all_{str(mode_name_map[int(mode)]).lower()}={cost_totals[int(mode)]:.3f} ms"
+                for mode in search_modes
+            ]
+            print(f"Total Latency  : {', '.join(baseline_parts)}")
+            print("Budget Meaning : sum of selected linear-layer hardware latencies")
+        else:
+            baseline_parts = [
+                f"{mode_name_map[int(mode)]}={cost_totals[int(mode)]:.3f}"
+                for mode in search_modes
+            ]
+            print(f"All-{budget_kind} Baselines: {', '.join(baseline_parts)}")
         print("Top assignments (first 12 layers):")
         for row in solution["rows"][:12]:
             print(

@@ -783,35 +783,35 @@ def display_model_confidence(logits, device_name="Model"):
     print(f"{device_name}: The model is {confidence:.2f}% confident in predicting class {predicted_class}.")
 
 
-def compute_activation_scale(activation_list, percentile=99.9, use_demo=0):
-    """
-    Computes a global activation scale from a calibration set of activations.
+# def compute_activation_scale(activation_list, percentile=99.9, use_demo=0):
+#     """
+#     Computes a global activation scale from a calibration set of activations.
     
-    Parameters:
-      activation_list: List of NumPy arrays representing activations 
-                       (for example, from the embedding layer).
-      percentile:      The percentile to use for robust scale computation (if use_demo=0).
-      use_demo:        If set to 1, uses the demo method (scale = max_abs_value/127.0);
-                       otherwise, uses the robust method (scale = percentile_value/127.0).
+#     Parameters:
+#       activation_list: List of NumPy arrays representing activations 
+#                        (for example, from the embedding layer).
+#       percentile:      The percentile to use for robust scale computation (if use_demo=0).
+#       use_demo:        If set to 1, uses the demo method (scale = max_abs_value/127.0);
+#                        otherwise, uses the robust method (scale = percentile_value/127.0).
     
-    Returns:
-      A scaling factor computed as:
-         - Demo method: scale = (max(|activations|)) / 127.0
-         - Robust method: scale = (percentile(|activations|)) / 127.0
-    """
-    # Concatenate all activations from the calibration samples into one array.
-    all_activations = np.concatenate([act.flatten() for act in activation_list])
+#     Returns:
+#       A scaling factor computed as:
+#          - Demo method: scale = (max(|activations|)) / 127.0
+#          - Robust method: scale = (percentile(|activations|)) / 127.0
+#     """
+#     # Concatenate all activations from the calibration samples into one array.
+#     all_activations = np.concatenate([act.flatten() for act in activation_list])
     
-    if use_demo:
-        # Demo method: use the maximum absolute value.
-        act_abs_max = np.max(np.abs(all_activations))
-        scale = act_abs_max / 127.0 if act_abs_max != 0 else 1.0
-    else:
-        # Robust method: use the specified percentile.
-        act_abs_percentile = np.percentile(np.abs(all_activations), percentile)
-        scale = act_abs_percentile / 127.0 if act_abs_percentile != 0 else 1.0
+#     if use_demo:
+#         # Demo method: use the maximum absolute value.
+#         act_abs_max = np.max(np.abs(all_activations))
+#         scale = act_abs_max / 127.0 if act_abs_max != 0 else 1.0
+#     else:
+#         # Robust method: use the specified percentile.
+#         act_abs_percentile = np.percentile(np.abs(all_activations), percentile)
+#         scale = act_abs_percentile / 127.0 if act_abs_percentile != 0 else 1.0
     
-    return scale
+#     return scale
 
 def register_qkv_profiling_hooks(model):
     """

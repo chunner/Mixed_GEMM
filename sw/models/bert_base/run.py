@@ -39,8 +39,8 @@ TEST_SENTENCE = (
 )
 
 # Activation-scale fallback text used when dataset samples are unavailable.
-CALIB_SENTENCES = [TEST_SENTENCE]
-CALIB_SAMPLES = 8
+# CALIB_SENTENCES = [TEST_SENTENCE]
+# CALIB_SAMPLES = 8
 
 # Dataset evaluation settings (kept in file because they are usually stable).
 DATASET_NAME = "glue"
@@ -198,14 +198,14 @@ def load_model_and_tokenizer(load_mode: str):
     return tokenizer, model
 
 
-def compute_demo_activation_scale(model, tokenizer, sentences):
-    activations = []
-    for sentence in sentences:
-        inputs = tokenizer(sentence, return_tensors="pt")
-        with torch.no_grad():
-            emb = model.bert.embeddings(inputs.input_ids)
-            activations.append(emb.squeeze(0).cpu().numpy())
-    return compute_activation_scale(activations, use_demo=1)
+# def compute_demo_activation_scale(model, tokenizer, sentences):
+#     activations = []
+#     for sentence in sentences:
+#         inputs = tokenizer(sentence, return_tensors="pt")
+#         with torch.no_grad():
+#             emb = model.bert.embeddings(inputs.input_ids)
+#             activations.append(emb.squeeze(0).cpu().numpy())
+#     return compute_activation_scale(activations, use_demo=1)
 
 
 def register_bert_qkv_profiling_hooks(model):
@@ -504,14 +504,14 @@ def main():
         )
 
     # Use current model for one-time calibration scale estimation.
-    calib_sentences = collect_calibration_sentences(
-        eval_dataset,
-        text_column=dataset_text_column,
-        num_sentences=CALIB_SAMPLES,
-        fallback_sentences=CALIB_SENTENCES,
-    )
-    global_act_scale_demo = compute_demo_activation_scale(target_model, tokenizer, calib_sentences)
-    print(f"Global Activation Scale (Demo): {global_act_scale_demo}")
+    # calib_sentences = collect_calibration_sentences(
+    #     eval_dataset,
+    #     text_column=dataset_text_column,
+    #     num_sentences=CALIB_SAMPLES,
+    #     fallback_sentences=CALIB_SENTENCES,
+    # )
+    # global_act_scale_demo = compute_demo_activation_scale(target_model, tokenizer, calib_sentences)
+    # print(f"Global Activation Scale (Demo): {global_act_scale_demo}")
 
     model_inputs = prepare_model_inputs(args, tokenizer, eval_dataset, dataset_text_column)
     enable_single_profile = PROFILE_ENABLED and args.eval_mode == "single"
