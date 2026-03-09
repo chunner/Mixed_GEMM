@@ -21,7 +21,6 @@ from sw.models.common.hf_dataset_eval import (
 MODEL_LOAD_MODE = "offline"  # "offline" | "online"
 CONFIG_PRESET = "all_fp16"  # "all_fp16" | "all_int8" | "all_int4" | "none" | "custom" | "hawq_ilp"
 EVAL_MODE = "dataset"  # "dataset" | "single"
-BASELINE_CONFIG_PRESET = "all_fp16"
 HF_ENDPOINT = "https://hf-mirror.com"
 
 PROFILE_ENABLED = False
@@ -55,8 +54,8 @@ MAX_LENGTH = 128
 WARMUP_BATCHES = 1
 
 # HAWQ-ILP settings (only used when CONFIG_PRESET="hawq_ilp").
-HAWQ_METRICS_JSON = None
-HAWQ_BUDGET = None
+HAWQ_METRICS_JSON = "sw/models/bert_base/hawq_metrics_bert_base_hessian.json"
+HAWQ_BUDGET = 1.20e10
 HAWQ_BUDGET_KIND = "latency_proxy"  # "weight_bytes" | "bitops" | "latency_proxy"
 HAWQ_LATENCY_PROXY_COEFFS = "FP16=1.0,INT8=0.65,INT4=0.45"
 
@@ -350,7 +349,6 @@ def print_run_config(args):
     print("================== Run Config ==================")
     print(f"PCI Address      : {args.pci}")
     print(f"Model Load Mode  : {args.load_mode}")
-    print(f"Baseline Preset  : {BASELINE_CONFIG_PRESET}")
     print(f"Config Preset    : {args.config}")
     print(f"Group K          : {args.group_k}")
     print(f"Profiler Enabled : {PROFILE_ENABLED}")
@@ -389,7 +387,7 @@ def main():
     print_run_config(args)
 
     accel_ptr = accel_ip.xmmult_mixed_device_init(args.pci)
-    tokenizer, baseline_model = load_model_and_tokenizer(args.load_mode)
+    tokenizer, target_model = load_model_and_tokenizer(args.load_mode)
 
     eval_dataset = None
     dataset_text_column = None
@@ -408,53 +406,18 @@ def main():
             f"text_column={dataset_text_column}, labels={'yes' if has_labels else 'no'}"
         )
 
-    # Use baseline model for one-time calibration scale estimation.
+    # Use current model for one-time calibration scale estimation.
     calib_sentences = collect_calibration_sentences(
         eval_dataset,
         text_column=dataset_text_column,
         num_sentences=CALIB_SAMPLES,
         fallback_sentences=CALIB_SENTENCES,
     )
-    global_act_scale_demo = compute_demo_activation_scale(baseline_model, tokenizer, calib_sentences)
+    global_act_scale_demo = compute_demo_activation_scale(target_model, tokenizer, calib_sentences)
     print(f"Global Activation Scale (Demo): {global_act_scale_demo}")
 
     model_inputs = prepare_model_inputs(args, tokenizer, eval_dataset, dataset_text_column)
     enable_single_profile = PROFILE_ENABLED and args.eval_mode == "single"
-
-    baseline_config_map = get_config_map(BASELINE_CONFIG_PRESET)
-    print("\n================== Baseline Config ==================")
-    print(f"Preset ({BASELINE_CONFIG_PRESET}): {summarize_config(baseline_config_map)}")
-    print(f"Replaced Layers: {len(baseline_config_map)}")
-    replace_bert_layers(baseline_model, baseline_config_map, accel_ptr, path="", group_k=args.group_k)
-    if enable_single_profile:
-        register_bert_qkv_profiling_hooks(baseline_model)
-
-    if args.eval_mode == "dataset":
-        baseline_metrics = evaluate_text_classification_dataset(
-            model=baseline_model,
-            tokenizer=tokenizer,
-            dataset=eval_dataset,
-            text_column=dataset_text_column,
-            label_column=DATASET_LABEL_COLUMN,
-            batch_size=BATCH_SIZE,
-            max_length=MAX_LENGTH,
-            warmup_batches=WARMUP_BATCHES,
-        )
-        print_text_classification_eval_summary(baseline_metrics, "FPGA-ALL_FP16")
-        baseline_logits = None
-        baseline_time = baseline_metrics["infer_total_time_s"]
-    else:
-        baseline_logits, baseline_time = run_inference(
-            model=baseline_model,
-            model_inputs=model_inputs,
-            tag="FPGA-ALL_FP16",
-            enable_profile=enable_single_profile,
-        )
-        baseline_metrics = None
-
-    # Release baseline model and run target config on a fresh model.
-    del baseline_model
-    _, target_model = load_model_and_tokenizer(args.load_mode)
 
     if args.config == "hawq_ilp":
         target_config_map = build_hawq_config_map(target_model, model_inputs)
@@ -483,26 +446,12 @@ def main():
             warmup_batches=WARMUP_BATCHES,
         )
         print_text_classification_eval_summary(target_metrics, f"TARGET-{args.config.upper()}")
-        print_dataset_eval_comparison(
-            baseline_metrics,
-            target_metrics,
-            ref_tag="ALL_FP16",
-            test_tag=args.config.upper(),
-        )
     else:
-        target_logits, target_time = run_inference(
+        run_inference(
             model=target_model,
             model_inputs=model_inputs,
             tag=f"TARGET-{args.config.upper()}",
             enable_profile=enable_single_profile,
-        )
-        print_result_summary(
-            baseline_logits,
-            target_logits,
-            baseline_time,
-            target_time,
-            ref_tag="ALL_FP16",
-            test_tag=args.config.upper(),
         )
 
 
