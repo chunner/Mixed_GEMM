@@ -71,6 +71,23 @@ def load_hawq_metrics_json(path: str) -> dict:
     return raw
 
 
+def load_hawq_latency_table_json(path: str) -> dict:
+    """
+    Load per-layer hardware latency table.
+
+    Supported JSON formats:
+    1) {"layers": {"layer.name": {"latency_ms": {"FP16": ..., "INT8": ..., "INT4": ...}}}}
+    2) {"layer.name": {"latency_ms": {...}}}
+    """
+    with open(path, "r", encoding="utf-8") as f:
+        raw = json.load(f)
+    if isinstance(raw, dict) and "layers" in raw and isinstance(raw["layers"], dict):
+        return raw["layers"]
+    if not isinstance(raw, dict):
+        raise ValueError("Latency table JSON must be a dict or contain a top-level `layers` dict.")
+    return raw
+
+
 def _mode_aliases(mode: int, mode_name_map: dict, mode_bits_map: dict):
     bit = int(mode_bits_map[mode])
     name = str(mode_name_map[mode])
@@ -185,6 +202,41 @@ def _estimate_hawq_cost(
     raise ValueError(f"Unsupported HAWQ budget kind: {budget_kind}")
 
 
+def _extract_hardware_latency_cost(
+    layer_name: str,
+    entry: dict,
+    mode: int,
+    mode_name_map: dict,
+    mode_bits_map: dict,
+) -> float:
+    if not isinstance(entry, dict):
+        raise ValueError(f"Latency table entry for layer {layer_name} must be a dict.")
+
+    for key in ("latency_ms", "latencies", "cost_ms", "costs"):
+        latency_table = entry.get(key)
+        if isinstance(latency_table, dict):
+            value = _lookup_mode_value(latency_table, mode, mode_name_map, mode_bits_map)
+            if value is not None:
+                return float(value)
+
+    stats_table = entry.get("latency_stats_ms")
+    if isinstance(stats_table, dict):
+        stats = _lookup_mode_value(stats_table, mode, mode_name_map, mode_bits_map)
+        if isinstance(stats, dict):
+            for stats_key in ("mean", "avg", "mean_ms", "latency_ms"):
+                if stats_key in stats:
+                    return float(stats[stats_key])
+
+    top_value = _lookup_mode_value(entry, mode, mode_name_map, mode_bits_map)
+    if top_value is not None and not isinstance(top_value, dict):
+        return float(top_value)
+
+    raise KeyError(
+        f"Missing hardware latency for layer `{layer_name}` mode `{mode_name_map[int(mode)]}`. "
+        "Provide `latency_ms/latencies` or `latency_stats_ms`."
+    )
+
+
 def solve_hawq_ilp(layer_candidates, budget: float, search_modes, mode_name_map: dict):
     """
     Solve:
@@ -282,6 +334,7 @@ def solve_hawq_ilp_from_layer_specs(
     hawq_metrics_json: str,
     budget: float,
     budget_kind: str = "latency_proxy",
+    latency_table_json: str = None,
     latency_proxy_coeffs_spec: str = "FP16=1.0,INT8=0.65,INT4=0.45",
     search_modes=DEFAULT_SEARCH_MODES,
     mode_name_map=None,
@@ -321,14 +374,24 @@ def solve_hawq_ilp_from_layer_specs(
         default_latency_proxy_coeffs=default_latency_proxy_coeffs,
     )
     metrics_by_layer = load_hawq_metrics_json(hawq_metrics_json)
+    latency_by_layer = {}
+    if budget_kind == "hw_latency":
+        if not latency_table_json:
+            raise ValueError("`--hawq-latency-table-json` is required when --hawq-budget-kind=hw_latency.")
+        latency_by_layer = load_hawq_latency_table_json(latency_table_json)
 
-    missing_layers = []
+    missing_metrics_layers = []
+    missing_latency_layers = []
     layer_candidates = []
     for spec in layer_specs:
         layer_name = spec["name"]
         entry = metrics_by_layer.get(layer_name)
         if entry is None:
-            missing_layers.append(layer_name)
+            missing_metrics_layers.append(layer_name)
+            continue
+        latency_entry = latency_by_layer.get(layer_name) if budget_kind == "hw_latency" else None
+        if budget_kind == "hw_latency" and latency_entry is None:
+            missing_latency_layers.append(layer_name)
             continue
 
         candidates = {}
@@ -340,13 +403,22 @@ def solve_hawq_ilp_from_layer_specs(
                 mode_name_map=mode_name_map,
                 mode_bits_map=mode_bits_map,
             )
-            cost = _estimate_hawq_cost(
-                spec,
-                mode,
-                budget_kind=budget_kind,
-                mode_bits_map=mode_bits_map,
-                latency_proxy_coeffs=latency_coeffs,
-            )
+            if budget_kind == "hw_latency":
+                cost = _extract_hardware_latency_cost(
+                    layer_name,
+                    latency_entry,
+                    mode,
+                    mode_name_map=mode_name_map,
+                    mode_bits_map=mode_bits_map,
+                )
+            else:
+                cost = _estimate_hawq_cost(
+                    spec,
+                    mode,
+                    budget_kind=budget_kind,
+                    mode_bits_map=mode_bits_map,
+                    latency_proxy_coeffs=latency_coeffs,
+                )
             candidates[int(mode)] = {"score": score, "cost": cost}
 
         layer_candidates.append(
@@ -358,11 +430,18 @@ def solve_hawq_ilp_from_layer_specs(
             }
         )
 
-    if missing_layers:
-        preview = ", ".join(missing_layers[:5])
-        suffix = "" if len(missing_layers) <= 5 else f", ... (+{len(missing_layers) - 5} more)"
+    if missing_metrics_layers:
+        preview = ", ".join(missing_metrics_layers[:5])
+        suffix = "" if len(missing_metrics_layers) <= 5 else f", ... (+{len(missing_metrics_layers) - 5} more)"
         raise KeyError(
             "HAWQ metrics JSON is missing layer entries for the current model: "
+            f"{preview}{suffix}"
+        )
+    if missing_latency_layers:
+        preview = ", ".join(missing_latency_layers[:5])
+        suffix = "" if len(missing_latency_layers) <= 5 else f", ... (+{len(missing_latency_layers) - 5} more)"
+        raise KeyError(
+            "Hardware latency table is missing layer entries for the current model: "
             f"{preview}{suffix}"
         )
 
@@ -374,19 +453,31 @@ def solve_hawq_ilp_from_layer_specs(
     )
 
     if print_summary:
-        latency_proxy_totals = {}
+        cost_totals = {}
         for mode in search_modes:
             mode_int = int(mode)
-            latency_proxy_totals[mode_int] = sum(
-                _estimate_hawq_cost(
-                    spec,
-                    mode_int,
-                    budget_kind="latency_proxy",
-                    mode_bits_map=mode_bits_map,
-                    latency_proxy_coeffs=latency_coeffs,
+            if budget_kind == "hw_latency":
+                cost_totals[mode_int] = sum(
+                    _extract_hardware_latency_cost(
+                        str(spec["name"]),
+                        latency_by_layer[str(spec["name"])],
+                        mode_int,
+                        mode_name_map=mode_name_map,
+                        mode_bits_map=mode_bits_map,
+                    )
+                    for spec in layer_specs
                 )
-                for spec in layer_specs
-            )
+            else:
+                cost_totals[mode_int] = sum(
+                    _estimate_hawq_cost(
+                        spec,
+                        mode_int,
+                        budget_kind=budget_kind,
+                        mode_bits_map=mode_bits_map,
+                        latency_proxy_coeffs=latency_coeffs,
+                    )
+                    for spec in layer_specs
+                )
 
         print(f"\n================== {summary_title} ==================")
         print(f"Budget Kind    : {budget_kind}")
@@ -394,8 +485,13 @@ def solve_hawq_ilp_from_layer_specs(
         print(f"Budget Used    : {solution['total_cost']}")
         print(f"Objective Score: {solution['objective_score']}")
         print(f"Layers Searched: {len(layer_candidates)}")
+        baseline_parts = [
+            f"{mode_name_map[int(mode)]}={cost_totals[int(mode)]:.3f}"
+            for mode in search_modes
+        ]
+        print(f"All-{budget_kind} Baselines: {', '.join(baseline_parts)}")
         print("Top assignments (first 12 layers):")
-        for row in solution["rows"][:]:
+        for row in solution["rows"][:12]:
             print(
                 f"  {row['name']}: {row['mode_name']}, "
                 f"score={row['score']:.6e}, cost={row['cost']:.3f}"

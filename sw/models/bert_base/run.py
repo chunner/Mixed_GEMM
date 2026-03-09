@@ -9,6 +9,7 @@ from transformers import BertForSequenceClassification, BertTokenizer
 from sw.driver.python_api import accel_ip
 from sw.driver.python_api.tool import compute_activation_scale, display_model_confidence, replace_bert_layers
 from sw.models.common.hawq_ilp import collect_linear_layer_specs, solve_hawq_ilp_from_layer_specs
+from sw.models.common.hardware_latency_profile import generate_layerwise_fpga_latency_profile
 from sw.models.common.hf_dataset_eval import (
     collect_calibration_sentences,
     evaluate_text_classification_dataset,
@@ -55,9 +56,14 @@ WARMUP_BATCHES = 1
 
 # HAWQ-ILP settings (only used when CONFIG_PRESET="hawq_ilp").
 HAWQ_METRICS_JSON = "sw/models/bert_base/hawq_metrics_bert_base_hessian.json"
-HAWQ_BUDGET = 1.20e10
-HAWQ_BUDGET_KIND = "latency_proxy"  # "weight_bytes" | "bitops" | "latency_proxy"
+HAWQ_BUDGET = None
+HAWQ_BUDGET_KIND = "hw_latency"  # "weight_bytes" | "bitops" | "latency_proxy" | "hw_latency"
 HAWQ_LATENCY_PROXY_COEFFS = "FP16=1.0,INT8=0.65,INT4=0.45"
+HAWQ_LATENCY_TABLE_JSON = "sw/models/bert_base/hawq_latency_bert_base_hw.json"
+HAWQ_LATENCY_PROFILE_BATCHES = 1
+HAWQ_LATENCY_PROFILE_WARMUP = 2
+HAWQ_LATENCY_PROFILE_REPEAT = 10
+HAWQ_REBUILD_LATENCY_TABLE = False
 
 # Custom mixed-precision map (used when CONFIG_PRESET="custom").
 CUSTOM_CONFIG_MAP = {
@@ -121,6 +127,12 @@ def parse_args():
         type=int,
         default=0,
         help="Global K-group size for INT8/INT4 grouped quantization; 0 disables group mode.",
+    )
+    parser.add_argument(
+        "--hawq-budget",
+        type=float,
+        default=HAWQ_BUDGET,
+        help="ILP budget limit used when --config=hawq_ilp.",
     )
     return parser.parse_args()
 
@@ -314,7 +326,48 @@ def parse_latency_proxy_coeffs(spec: str) -> dict:
     return coeffs
 
 
-def build_hawq_config_map(model, model_inputs):
+def build_latency_profile_input_batches(args, tokenizer, eval_dataset, dataset_text_column, model_inputs):
+    if args.eval_mode == "single":
+        return [{k: v.detach().cpu() for k, v in model_inputs.items()}]
+
+    max_batches = max(int(HAWQ_LATENCY_PROFILE_BATCHES), 1)
+    batches = [{k: v.detach().cpu() for k, v in model_inputs.items()}]
+    for batch_idx in range(1, max_batches):
+        start = batch_idx * BATCH_SIZE
+        if start >= len(eval_dataset):
+            break
+        end = min(start + BATCH_SIZE, len(eval_dataset))
+        rows = eval_dataset[start:end]
+        tokenized = tokenizer(
+            rows[dataset_text_column],
+            return_tensors="pt",
+            padding=True,
+            truncation=True,
+            max_length=MAX_LENGTH,
+        )
+        batches.append({k: v.detach().cpu() for k, v in tokenized.items()})
+
+    return batches
+
+
+def maybe_build_hardware_latency_table(args, model, tokenizer, eval_dataset, dataset_text_column, model_inputs, accel_ptr):
+    if HAWQ_BUDGET_KIND != "hw_latency":
+        return
+    if not HAWQ_LATENCY_TABLE_JSON:
+        raise ValueError("`HAWQ_LATENCY_TABLE_JSON` must be set when HAWQ_BUDGET_KIND='hw_latency'.")
+
+    latency_table_exists = os.path.exists(HAWQ_LATENCY_TABLE_JSON)
+    if latency_table_exists and not HAWQ_REBUILD_LATENCY_TABLE:
+        print(f"[HAWQ] using existing hardware latency table: {HAWQ_LATENCY_TABLE_JSON}")
+        return
+
+    profile_batches = build_latency_profile_input_batches(
+        args=args,
+        tokenizer=tokenizer,
+        eval_dataset=eval_dataset,
+        dataset_text_column=dataset_text_column,
+        model_inputs=model_inputs,
+    )
     layer_specs = collect_linear_layer_specs(
         model=model,
         layer_suffixes=LAYER_SUFFIXES,
@@ -322,20 +375,51 @@ def build_hawq_config_map(model, model_inputs):
         seq_len=int(model_inputs["input_ids"].shape[1]),
     )
 
-    sum_macs = sum(int(spec["macs"]) for spec in layer_specs)
-    latency_coeffs = parse_latency_proxy_coeffs(HAWQ_LATENCY_PROXY_COEFFS)
     print(
-        "[HAWQ] latency_proxy baseline budget: "
-        f"FP16={float(sum_macs) * latency_coeffs[MODE_FP16]:.3f}, "
-        f"INT8={float(sum_macs) * latency_coeffs[MODE_INT8]:.3f}, "
-        f"INT4={float(sum_macs) * latency_coeffs[MODE_INT4]:.3f}"
+        "[HAWQ] building hardware latency table: "
+        f"path={HAWQ_LATENCY_TABLE_JSON}, batches={len(profile_batches)}, "
+        f"warmup={HAWQ_LATENCY_PROFILE_WARMUP}, repeat={HAWQ_LATENCY_PROFILE_REPEAT}"
     )
+    generate_layerwise_fpga_latency_profile(
+        model=model,
+        layer_specs=layer_specs,
+        input_batches=profile_batches,
+        instance_ptr=accel_ptr,
+        output_path=HAWQ_LATENCY_TABLE_JSON,
+        search_modes=(MODE_FP16, MODE_INT8, MODE_INT4),
+        mode_name_map=MODE_NAME,
+        group_k=args.group_k,
+        warmup_runs=HAWQ_LATENCY_PROFILE_WARMUP,
+        repeat_runs=HAWQ_LATENCY_PROFILE_REPEAT,
+        arch="bert-base",
+        print_summary=True,
+    )
+
+
+def build_hawq_config_map(model, model_inputs, args):
+    layer_specs = collect_linear_layer_specs(
+        model=model,
+        layer_suffixes=LAYER_SUFFIXES,
+        batch_size=int(model_inputs["input_ids"].shape[0]),
+        seq_len=int(model_inputs["input_ids"].shape[1]),
+    )
+
+    if HAWQ_BUDGET_KIND == "latency_proxy":
+        sum_macs = sum(int(spec["macs"]) for spec in layer_specs)
+        latency_coeffs = parse_latency_proxy_coeffs(HAWQ_LATENCY_PROXY_COEFFS)
+        print(
+            "[HAWQ] latency_proxy baseline budget: "
+            f"FP16={float(sum_macs) * latency_coeffs[MODE_FP16]:.3f}, "
+            f"INT8={float(sum_macs) * latency_coeffs[MODE_INT8]:.3f}, "
+            f"INT4={float(sum_macs) * latency_coeffs[MODE_INT4]:.3f}"
+        )
 
     solution = solve_hawq_ilp_from_layer_specs(
         layer_specs=layer_specs,
         hawq_metrics_json=HAWQ_METRICS_JSON,
-        budget=HAWQ_BUDGET,
+        budget=args.hawq_budget,
         budget_kind=HAWQ_BUDGET_KIND,
+        latency_table_json=HAWQ_LATENCY_TABLE_JSON,
         latency_proxy_coeffs_spec=HAWQ_LATENCY_PROXY_COEFFS,
         search_modes=(MODE_FP16, MODE_INT8, MODE_INT4),
         mode_name_map=MODE_NAME,
@@ -362,6 +446,19 @@ def print_run_config(args):
             f"Dataset          : {dataset_desc} [{DATASET_SPLIT}], "
             f"max_samples={MAX_SAMPLES}, batch_size={BATCH_SIZE}, max_length={MAX_LENGTH}"
         )
+    if args.config == "hawq_ilp":
+        print(f"HAWQ Metrics JSON: {HAWQ_METRICS_JSON}")
+        print(f"HAWQ Budget Kind : {HAWQ_BUDGET_KIND}")
+        print(f"HAWQ Budget      : {args.hawq_budget}")
+        if HAWQ_BUDGET_KIND == "hw_latency":
+            print(f"HAWQ Latency JSON: {HAWQ_LATENCY_TABLE_JSON}")
+            print(
+                f"HAWQ Profile     : batches={HAWQ_LATENCY_PROFILE_BATCHES}, "
+                f"warmup={HAWQ_LATENCY_PROFILE_WARMUP}, repeat={HAWQ_LATENCY_PROFILE_REPEAT}, "
+                f"rebuild={HAWQ_REBUILD_LATENCY_TABLE}"
+            )
+        elif HAWQ_BUDGET_KIND == "latency_proxy":
+            print(f"HAWQ Proxy Coeffs: {HAWQ_LATENCY_PROXY_COEFFS}")
 
 
 def prepare_model_inputs(args, tokenizer, eval_dataset, dataset_text_column):
@@ -420,7 +517,16 @@ def main():
     enable_single_profile = PROFILE_ENABLED and args.eval_mode == "single"
 
     if args.config == "hawq_ilp":
-        target_config_map = build_hawq_config_map(target_model, model_inputs)
+        maybe_build_hardware_latency_table(
+            args=args,
+            model=target_model,
+            tokenizer=tokenizer,
+            eval_dataset=eval_dataset,
+            dataset_text_column=dataset_text_column,
+            model_inputs=model_inputs,
+            accel_ptr=accel_ptr,
+        )
+        target_config_map = build_hawq_config_map(target_model, model_inputs, args)
     else:
         target_config_map = get_config_map(args.config)
 
