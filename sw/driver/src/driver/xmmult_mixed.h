@@ -61,6 +61,34 @@ extern "C" {
     //     u32 IsReady;
     // } XMmult_mixed;
     typedef struct {
+        u64 exec_count;
+        u64 exec_bslot_count;
+        u64 bcache_load_count;
+        u64 total_ns;
+        u64 copy_a_ns;
+        u64 copy_b_ns;
+        u64 wait_idle_ns;
+        u64 program_regs_ns;
+        u64 kernel_wait_ns;
+        u64 copy_c_ns;
+        u64 last_total_ns;
+        u64 last_copy_a_ns;
+        u64 last_copy_b_ns;
+        u64 last_wait_idle_ns;
+        u64 last_program_regs_ns;
+        u64 last_kernel_wait_ns;
+        u64 last_copy_c_ns;
+        u64 last_a_size;
+        u64 last_b_size;
+        u64 last_c_size;
+        u32 last_m;
+        u32 last_n;
+        u32 last_k;
+        u32 last_mode;
+        u32 last_used_bslot;
+    } XMmult_mixed_ProfileStats;
+
+    typedef struct {
         u64 Control_BaseAddress;
         u32 IsReady;
         struct dma_memory dma_A;
@@ -72,6 +100,7 @@ extern "C" {
         size_t bcache_slot_offset[XMMULT_MIXED_BCACHE_MAX_SLOTS];
         size_t bcache_slot_size[XMMULT_MIXED_BCACHE_MAX_SLOTS];
         u8 bcache_slot_loaded[XMMULT_MIXED_BCACHE_MAX_SLOTS];
+        XMmult_mixed_ProfileStats profile_stats;
     } XMmult_mixed;
 
     typedef u32 word_type;
@@ -153,6 +182,7 @@ extern "C" {
     int xmmult_mixed_execute_bslot(XMmult_mixed *InstancePtr, const uintptr_t A, const int slot_id, const uintptr_t C,
         const int M, const int N, const int K, const int mode,
         const size_t A_size, const size_t C_size);
+    void xmmult_mixed_profile_reset(XMmult_mixed *InstancePtr);
 
 #ifdef __cplusplus
 }

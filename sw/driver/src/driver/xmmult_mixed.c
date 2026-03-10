@@ -37,6 +37,53 @@ static int is_valid_bslot(const XMmult_mixed *InstancePtr, int slot_id) {
     return slot_id >= 0 && slot_id < InstancePtr->bcache_slot_count;
 }
 
+static uint64_t monotonic_ns(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t) ts.tv_sec * 1000000000ULL + (uint64_t) ts.tv_nsec;
+}
+
+static void profile_stats_clear(XMmult_mixed_ProfileStats *stats) {
+    if (stats == NULL) {
+        return;
+    }
+    memset(stats, 0, sizeof(*stats));
+}
+
+static void profile_stats_commit(XMmult_mixed *InstancePtr, const XMmult_mixed_ProfileStats *call_stats) {
+    XMmult_mixed_ProfileStats *agg;
+    if (InstancePtr == NULL || call_stats == NULL) {
+        return;
+    }
+
+    agg = &InstancePtr->profile_stats;
+    agg->exec_count += 1;
+    agg->exec_bslot_count += call_stats->last_used_bslot ? 1 : 0;
+    agg->total_ns += call_stats->last_total_ns;
+    agg->copy_a_ns += call_stats->last_copy_a_ns;
+    agg->copy_b_ns += call_stats->last_copy_b_ns;
+    agg->wait_idle_ns += call_stats->last_wait_idle_ns;
+    agg->program_regs_ns += call_stats->last_program_regs_ns;
+    agg->kernel_wait_ns += call_stats->last_kernel_wait_ns;
+    agg->copy_c_ns += call_stats->last_copy_c_ns;
+
+    agg->last_total_ns = call_stats->last_total_ns;
+    agg->last_copy_a_ns = call_stats->last_copy_a_ns;
+    agg->last_copy_b_ns = call_stats->last_copy_b_ns;
+    agg->last_wait_idle_ns = call_stats->last_wait_idle_ns;
+    agg->last_program_regs_ns = call_stats->last_program_regs_ns;
+    agg->last_kernel_wait_ns = call_stats->last_kernel_wait_ns;
+    agg->last_copy_c_ns = call_stats->last_copy_c_ns;
+    agg->last_a_size = call_stats->last_a_size;
+    agg->last_b_size = call_stats->last_b_size;
+    agg->last_c_size = call_stats->last_c_size;
+    agg->last_m = call_stats->last_m;
+    agg->last_n = call_stats->last_n;
+    agg->last_k = call_stats->last_k;
+    agg->last_mode = call_stats->last_mode;
+    agg->last_used_bslot = call_stats->last_used_bslot;
+}
+
 static int xmmult_mixed_execute_core(
     XMmult_mixed *InstancePtr,
     const uintptr_t A,
@@ -47,14 +94,26 @@ static int xmmult_mixed_execute_core(
     const int K,
     const int mode,
     const size_t A_size,
-    const size_t C_size
+    const size_t C_size,
+    XMmult_mixed_ProfileStats *call_stats
 ) {
+    uint64_t t0;
+
     if (A_size > 0) {
+        t0 = monotonic_ns();
         memcpy((void *) InstancePtr->dma_A.virt, (void *) A, A_size);
+        if (call_stats != NULL) {
+            call_stats->last_copy_a_ns = monotonic_ns() - t0;
+        }
     }
 
+    t0 = monotonic_ns();
     while (!XMmult_mixed_IsIdle(InstancePtr));
+    if (call_stats != NULL) {
+        call_stats->last_wait_idle_ns = monotonic_ns() - t0;
+    }
 
+    t0 = monotonic_ns();
     XMmult_mixed_Set_A_mem(InstancePtr, InstancePtr->dma_A.phy);
     XMmult_mixed_Set_B_mem(InstancePtr, B_phy_addr);
     XMmult_mixed_Set_C_mem(InstancePtr, InstancePtr->dma_C.phy);
@@ -66,12 +125,23 @@ static int xmmult_mixed_execute_core(
 
     XMmult_mixed_Start(InstancePtr);
     _mm_mfence();
+    if (call_stats != NULL) {
+        call_stats->last_program_regs_ns = monotonic_ns() - t0;
+    }
 
+    t0 = monotonic_ns();
     while (!XMmult_mixed_IsDone(InstancePtr));
+    if (call_stats != NULL) {
+        call_stats->last_kernel_wait_ns = monotonic_ns() - t0;
+    }
     _mm_mfence();
 
     if (C_size > 0) {
+        t0 = monotonic_ns();
         memcpy((void *) C, (void *) InstancePtr->dma_C.virt, C_size);
+        if (call_stats != NULL) {
+            call_stats->last_copy_c_ns = monotonic_ns() - t0;
+        }
     }
 
     _mm_mfence();
@@ -121,6 +191,7 @@ XMmult_mixed *xmmult_mixed_device_init(const char *pci_addr) {
     memset(InstancePtr->bcache_slot_offset, 0, sizeof(InstancePtr->bcache_slot_offset));
     memset(InstancePtr->bcache_slot_size, 0, sizeof(InstancePtr->bcache_slot_size));
     memset(InstancePtr->bcache_slot_loaded, 0, sizeof(InstancePtr->bcache_slot_loaded));
+    profile_stats_clear(&InstancePtr->profile_stats);
     XMmult_mixed_InterruptGlobalDisable(InstancePtr);
     XMmult_mixed_DisableAutoRestart(InstancePtr);
     _mm_mfence();
@@ -129,32 +200,58 @@ XMmult_mixed *xmmult_mixed_device_init(const char *pci_addr) {
 int xmmult_mixed_execute(XMmult_mixed *InstancePtr, const uintptr_t A, const uintptr_t B, const uintptr_t C,
     const int M, const int N, const int K, const int mode,
     const size_t A_size, const size_t B_size, const size_t C_size) {
+    XMmult_mixed_ProfileStats call_stats;
+    uint64_t t_total;
+
     // Avoid per-call logging in the hot path unless explicitly enabled.
 #ifdef XMMULT_MIXED_TRACE_EXECUTE
     info("xmmult_mixed_execute called with M=%d, N=%d, K=%d, mode=%d", M, N, K, mode);
 #endif
 
+    profile_stats_clear(&call_stats);
+    call_stats.last_m = (u32) M;
+    call_stats.last_n = (u32) N;
+    call_stats.last_k = (u32) K;
+    call_stats.last_mode = (u32) mode;
+    call_stats.last_a_size = (u64) A_size;
+    call_stats.last_b_size = (u64) B_size;
+    call_stats.last_c_size = (u64) C_size;
+    call_stats.last_used_bslot = 0;
+    t_total = monotonic_ns();
+
     // Copy data to device memory.
     // Passing A_size/B_size == 0 can be used by future callers to reuse the corresponding DMA buffer.
-    if (A_size > 0) {
-        memcpy((void *) InstancePtr->dma_A.virt, (void *) A, A_size);
-    }
     if (B_size > 0) {
+        uint64_t t0 = monotonic_ns();
         memcpy((void *) InstancePtr->dma_B.virt, (void *) B, B_size);
+        call_stats.last_copy_b_ns = monotonic_ns() - t0;
     }
 
-    return xmmult_mixed_execute_core(
-        InstancePtr,
-        A,
-        InstancePtr->dma_B.phy,
-        C,
-        M,
-        N,
-        K,
-        mode,
-        A_size,
-        C_size
-    );
+    {
+        int rc = xmmult_mixed_execute_core(
+            InstancePtr,
+            A,
+            InstancePtr->dma_B.phy,
+            C,
+            M,
+            N,
+            K,
+            mode,
+            A_size,
+            C_size,
+            &call_stats
+        );
+        call_stats.last_total_ns = monotonic_ns() - t_total;
+        profile_stats_commit(InstancePtr, &call_stats);
+        return rc;
+    }
+}
+
+void xmmult_mixed_profile_reset(XMmult_mixed *InstancePtr) {
+    if (InstancePtr == NULL) {
+        return;
+    }
+    profile_stats_clear(&InstancePtr->profile_stats);
 }
 
 int xmmult_mixed_bcache_reset(XMmult_mixed *InstancePtr) {
@@ -204,6 +301,7 @@ int xmmult_mixed_bcache_load_slot(XMmult_mixed *InstancePtr, const int slot_id, 
     size_t offset = InstancePtr->bcache_slot_offset[slot_id];
     memcpy((void *) ((uintptr_t) InstancePtr->dma_B_cache.virt + offset), (void *) B, B_size);
     InstancePtr->bcache_slot_loaded[slot_id] = 1;
+    InstancePtr->profile_stats.bcache_load_count += 1;
     _mm_mfence();
     return 0;
 }
@@ -211,6 +309,9 @@ int xmmult_mixed_bcache_load_slot(XMmult_mixed *InstancePtr, const int slot_id, 
 int xmmult_mixed_execute_bslot(XMmult_mixed *InstancePtr, const uintptr_t A, const int slot_id, const uintptr_t C,
     const int M, const int N, const int K, const int mode,
     const size_t A_size, const size_t C_size) {
+    XMmult_mixed_ProfileStats call_stats;
+    uint64_t t_total;
+
     if (InstancePtr == NULL) {
         return -1;
     }
@@ -221,17 +322,34 @@ int xmmult_mixed_execute_bslot(XMmult_mixed *InstancePtr, const uintptr_t A, con
         return -1;
     }
 
-    u64 b_phy = InstancePtr->dma_B_cache.phy + InstancePtr->bcache_slot_offset[slot_id];
-    return xmmult_mixed_execute_core(
-        InstancePtr,
-        A,
-        b_phy,
-        C,
-        M,
-        N,
-        K,
-        mode,
-        A_size,
-        C_size
-    );
+    profile_stats_clear(&call_stats);
+    call_stats.last_m = (u32) M;
+    call_stats.last_n = (u32) N;
+    call_stats.last_k = (u32) K;
+    call_stats.last_mode = (u32) mode;
+    call_stats.last_a_size = (u64) A_size;
+    call_stats.last_b_size = (u64) InstancePtr->bcache_slot_size[slot_id];
+    call_stats.last_c_size = (u64) C_size;
+    call_stats.last_used_bslot = 1;
+    t_total = monotonic_ns();
+
+    {
+        u64 b_phy = InstancePtr->dma_B_cache.phy + InstancePtr->bcache_slot_offset[slot_id];
+        int rc = xmmult_mixed_execute_core(
+            InstancePtr,
+            A,
+            b_phy,
+            C,
+            M,
+            N,
+            K,
+            mode,
+            A_size,
+            C_size,
+            &call_stats
+        );
+        call_stats.last_total_ns = monotonic_ns() - t_total;
+        profile_stats_commit(InstancePtr, &call_stats);
+        return rc;
+    }
 }

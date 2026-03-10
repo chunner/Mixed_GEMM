@@ -1,0 +1,77 @@
+aihuachun@lenovo-ThinkStation-P920:~/mixed-gemm$ sudo -E env PATH=$PATH python3 -m sw.models.benchmarks.profile_fpga_linear --pci 0000:$device_address --m 64 --n 768 --k 768 --mode int8 --warmup 5 --repeat 50 --use-bslot on --compare-torch
+============== FPGA Linear Profile ==============
+shape=MxKxN=64x768x768, mode=INT8, warmup=5, repeat=50
+use_bslot=True, pack_weight_each_run=False, torch_threads=1, seed=0
+macs=37748736 (0.037749 GMAC)
+cache_status={'mode': 1, 'group_k': 0, 'group_mode_enabled': False, 'host_weight_cached': True, 'packed_weight_bytes': 589824, 'device_b_slot_enabled': True, 'device_b_slot_id': 0, 'device_b_slot_loaded': True, 'device_b_slot_failed': False}
+device_bcache_stats={'slots_allocated': 1, 'slots_loaded': 1, 'used_bytes': 589824, 'capacity_bytes': 268435456, 'free_bytes': 267845632, 'max_slots': 512}
+torch_linear: mean=1.699 ms, p50=1.639 ms, p95=1.961 ms, min=1.631 ms, max=2.131 ms
+total_wall: mean=10.338 ms, p50=10.301 ms, p95=10.432 ms, min=10.258 ms, max=11.069 ms
+pack_input: mean=0.229 ms, p50=0.222 ms, p95=0.255 ms, min=0.216 ms, max=0.279 ms
+pack_weight: mean=0.000 ms, p50=0.000 ms, p95=0.000 ms, min=0.000 ms, max=0.000 ms
+execute_wall: mean=9.975 ms, p50=9.969 ms, p95=10.019 ms, min=9.935 ms, max=10.434 ms
+dequant: mean=0.066 ms, p50=0.058 ms, p95=0.070 ms, min=0.056 ms, max=0.238 ms
+bias: mean=0.034 ms, p50=0.018 ms, p95=0.024 ms, min=0.018 ms, max=0.757 ms
+-------------- Driver Breakdown --------------
+driver_total: mean=9.961 ms, p50=9.956 ms, p95=9.980 ms, min=9.921 ms, max=10.402 ms
+driver_copy_a: mean=0.002 ms, p50=0.002 ms, p95=0.003 ms, min=0.002 ms, max=0.003 ms
+driver_copy_b: mean=0.000 ms, p50=0.000 ms, p95=0.000 ms, min=0.000 ms, max=0.000 ms
+driver_wait_idle: mean=0.001 ms, p50=0.001 ms, p95=0.001 ms, min=0.001 ms, max=0.001 ms
+driver_program_regs: mean=0.002 ms, p50=0.002 ms, p95=0.002 ms, min=0.002 ms, max=0.002 ms
+driver_kernel_wait: mean=9.946 ms, p50=9.941 ms, p95=9.964 ms, min=9.905 ms, max=10.378 ms
+driver_copy_c: mean=0.010 ms, p50=0.010 ms, p95=0.011 ms, min=0.010 ms, max=0.019 ms
+-------------- Throughput --------------
+effective_total=3.651 GMAC/s
+effective_kernel_wait=3.796 GMAC/s
+max_abs_error_vs_torch=0.026365
+aihuachun@lenovo-ThinkStation-P920:~/mixed-gemm$ sudo -E env PATH=$PATH python3 -m sw.models.benchmarks.profile_fpga_linear --pci 0000:$device_address --m 64 --n 768 --k 768 --mode int8 --warmup 5 --repeat 50 --use-bslot off
+============== FPGA Linear Profile ==============
+shape=MxKxN=64x768x768, mode=INT8, warmup=5, repeat=50
+use_bslot=False, pack_weight_each_run=False, torch_threads=1, seed=0
+macs=37748736 (0.037749 GMAC)
+cache_status={'mode': 1, 'group_k': 0, 'group_mode_enabled': False, 'host_weight_cached': True, 'packed_weight_bytes': 589824, 'device_b_slot_enabled': False, 'device_b_slot_id': -1, 'device_b_slot_loaded': False, 'device_b_slot_failed': False}
+device_bcache_stats={'slots_allocated': 0, 'slots_loaded': 0, 'used_bytes': 0, 'capacity_bytes': 268435456, 'free_bytes': 268435456, 'max_slots': 512}
+total_wall: mean=9.780 ms, p50=9.757 ms, p95=9.873 ms, min=9.733 ms, max=10.498 ms
+pack_input: mean=0.226 ms, p50=0.220 ms, p95=0.251 ms, min=0.217 ms, max=0.313 ms
+pack_weight: mean=0.000 ms, p50=0.000 ms, p95=0.000 ms, min=0.000 ms, max=0.000 ms
+execute_wall: mean=9.426 ms, p50=9.412 ms, p95=9.466 ms, min=9.393 ms, max=10.109 ms
+dequant: mean=0.073 ms, p50=0.069 ms, p95=0.078 ms, min=0.067 ms, max=0.195 ms
+bias: mean=0.019 ms, p50=0.019 ms, p95=0.024 ms, min=0.018 ms, max=0.026 ms
+-------------- Driver Breakdown --------------
+driver_total: mean=9.384 ms, p50=9.378 ms, p95=9.415 ms, min=9.365 ms, max=9.441 ms
+driver_copy_a: mean=0.003 ms, p50=0.003 ms, p95=0.004 ms, min=0.003 ms, max=0.004 ms
+driver_copy_b: mean=0.053 ms, p50=0.053 ms, p95=0.060 ms, min=0.049 ms, max=0.060 ms
+driver_wait_idle: mean=0.001 ms, p50=0.001 ms, p95=0.001 ms, min=0.001 ms, max=0.001 ms
+driver_program_regs: mean=0.002 ms, p50=0.002 ms, p95=0.002 ms, min=0.002 ms, max=0.002 ms
+driver_kernel_wait: mean=9.311 ms, p50=9.306 ms, p95=9.344 ms, min=9.296 ms, max=9.367 ms
+driver_copy_c: mean=0.014 ms, p50=0.013 ms, p95=0.015 ms, min=0.012 ms, max=0.049 ms
+-------------- Throughput --------------
+effective_total=3.860 GMAC/s
+effective_kernel_wait=4.054 GMAC/s
+max_abs_error_vs_torch=0.026365
+aihuachun@lenovo-ThinkStation-P920:~/mixed-gemm$ sudo -E env PATH=$PATH python3 -m sw.models.benchmarks.profile_fpga_linear --pci 0000:$device_address --m 64 --n 768 --k 768 --mode int8 --warmup 5 --repeat 50 --use-bslot off --pack-weight-each-run
+============== FPGA Linear Profile ==============
+shape=MxKxN=64x768x768, mode=INT8, warmup=5, repeat=50
+use_bslot=False, pack_weight_each_run=True, torch_threads=1, seed=0
+macs=37748736 (0.037749 GMAC)
+cache_status={'mode': 1, 'group_k': 0, 'group_mode_enabled': False, 'host_weight_cached': True, 'packed_weight_bytes': 589824, 'device_b_slot_enabled': False, 'device_b_slot_id': -1, 'device_b_slot_loaded': False, 'device_b_slot_failed': False}
+device_bcache_stats={'slots_allocated': 0, 'slots_loaded': 0, 'used_bytes': 0, 'capacity_bytes': 268435456, 'free_bytes': 268435456, 'max_slots': 512}
+total_wall: mean=13.481 ms, p50=13.385 ms, p95=13.968 ms, min=13.294 ms, max=14.211 ms
+pack_input: mean=0.229 ms, p50=0.224 ms, p95=0.252 ms, min=0.218 ms, max=0.305 ms
+pack_weight: mean=3.638 ms, p50=3.593 ms, p95=3.888 ms, min=3.504 ms, max=4.111 ms
+execute_wall: mean=9.449 ms, p50=9.416 ms, p95=9.587 ms, min=9.393 ms, max=10.150 ms
+dequant: mean=0.091 ms, p50=0.086 ms, p95=0.099 ms, min=0.069 ms, max=0.545 ms
+bias: mean=0.026 ms, p50=0.022 ms, p95=0.028 ms, min=0.020 ms, max=0.188 ms
+-------------- Driver Breakdown --------------
+driver_total: mean=9.399 ms, p50=9.385 ms, p95=9.524 ms, min=9.365 ms, max=9.602 ms
+driver_copy_a: mean=0.005 ms, p50=0.004 ms, p95=0.005 ms, min=0.004 ms, max=0.020 ms
+driver_copy_b: mean=0.058 ms, p50=0.056 ms, p95=0.069 ms, min=0.052 ms, max=0.073 ms
+driver_wait_idle: mean=0.001 ms, p50=0.001 ms, p95=0.001 ms, min=0.001 ms, max=0.001 ms
+driver_program_regs: mean=0.002 ms, p50=0.002 ms, p95=0.002 ms, min=0.002 ms, max=0.002 ms
+driver_kernel_wait: mean=9.319 ms, p50=9.307 ms, p95=9.431 ms, min=9.290 ms, max=9.512 ms
+driver_copy_c: mean=0.014 ms, p50=0.014 ms, p95=0.016 ms, min=0.013 ms, max=0.028 ms
+-------------- Throughput --------------
+effective_total=2.800 GMAC/s
+effective_kernel_wait=4.051 GMAC/s
+max_abs_error_vs_torch=0.026365
+aihuachun@lenovo-ThinkStation-P920:~/mixed-gemm$

@@ -44,6 +44,13 @@ CPP_BSLOT_CACHE_AVAILABLE = all(
     )
 )
 CPP_BSLOT_STATS_AVAILABLE = hasattr(accel_ip, "xmmult_mixed_bcache_stats")
+CPP_EXEC_PROFILE_AVAILABLE = all(
+    hasattr(accel_ip, name)
+    for name in (
+        "xmmult_mixed_profile_reset",
+        "xmmult_mixed_profile_stats",
+    )
+)
 
 CPP_GROUPWISE_TORCH_PTR_QUANT_PACKERS_AVAILABLE = all(
     hasattr(accel_ip, name)
@@ -749,6 +756,25 @@ def get_device_bcache_stats(instance_ptr):
     if not (ENABLE_DEVICE_B_SLOT_CACHE and CPP_BSLOT_CACHE_AVAILABLE and CPP_BSLOT_STATS_AVAILABLE):
         return None
     return dict(accel_ip.xmmult_mixed_bcache_stats(instance_ptr))
+
+
+def reset_device_profile_stats(instance_ptr):
+    """
+    Reset driver-side execute-stage profiling stats if supported.
+    """
+    if not CPP_EXEC_PROFILE_AVAILABLE:
+        return False
+    accel_ip.xmmult_mixed_profile_reset(instance_ptr)
+    return True
+
+
+def get_device_profile_stats(instance_ptr):
+    """
+    Return driver-side execute-stage profiling stats dict if supported, else None.
+    """
+    if not CPP_EXEC_PROFILE_AVAILABLE:
+        return None
+    return dict(accel_ip.xmmult_mixed_profile_stats(instance_ptr))
 
 
 def collect_fpga_layer_cache_status(model):

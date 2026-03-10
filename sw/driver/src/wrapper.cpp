@@ -21,6 +21,7 @@ extern "C" {
     int xmmult_mixed_execute_bslot(XMmult_mixed *InstancePtr, const uintptr_t A, const int slot_id, uintptr_t C,
         const int M, const int N, const int K, const int mode,
         const size_t A_size, const size_t C_size);
+    void xmmult_mixed_profile_reset(XMmult_mixed *InstancePtr);
 }
 
 int say_hello() {
@@ -630,6 +631,46 @@ py::dict xmmult_mixed_bcache_stats(XMmult_mixed *InstancePtr) {
     return d;
 }
 
+py::dict xmmult_mixed_profile_stats(XMmult_mixed *InstancePtr) {
+    if (InstancePtr == nullptr) {
+        throw std::runtime_error("InstancePtr is null");
+    }
+
+    const auto &s = InstancePtr->profile_stats;
+    constexpr double ns_to_ms = 1.0 / 1000000.0;
+
+    py::dict d;
+    d["exec_count"] = py::int_(static_cast<unsigned long long>(s.exec_count));
+    d["exec_bslot_count"] = py::int_(static_cast<unsigned long long>(s.exec_bslot_count));
+    d["bcache_load_count"] = py::int_(static_cast<unsigned long long>(s.bcache_load_count));
+
+    d["total_ms"] = py::float_(static_cast<double>(s.total_ns) * ns_to_ms);
+    d["copy_a_ms"] = py::float_(static_cast<double>(s.copy_a_ns) * ns_to_ms);
+    d["copy_b_ms"] = py::float_(static_cast<double>(s.copy_b_ns) * ns_to_ms);
+    d["wait_idle_ms"] = py::float_(static_cast<double>(s.wait_idle_ns) * ns_to_ms);
+    d["program_regs_ms"] = py::float_(static_cast<double>(s.program_regs_ns) * ns_to_ms);
+    d["kernel_wait_ms"] = py::float_(static_cast<double>(s.kernel_wait_ns) * ns_to_ms);
+    d["copy_c_ms"] = py::float_(static_cast<double>(s.copy_c_ns) * ns_to_ms);
+
+    d["last_total_ms"] = py::float_(static_cast<double>(s.last_total_ns) * ns_to_ms);
+    d["last_copy_a_ms"] = py::float_(static_cast<double>(s.last_copy_a_ns) * ns_to_ms);
+    d["last_copy_b_ms"] = py::float_(static_cast<double>(s.last_copy_b_ns) * ns_to_ms);
+    d["last_wait_idle_ms"] = py::float_(static_cast<double>(s.last_wait_idle_ns) * ns_to_ms);
+    d["last_program_regs_ms"] = py::float_(static_cast<double>(s.last_program_regs_ns) * ns_to_ms);
+    d["last_kernel_wait_ms"] = py::float_(static_cast<double>(s.last_kernel_wait_ns) * ns_to_ms);
+    d["last_copy_c_ms"] = py::float_(static_cast<double>(s.last_copy_c_ns) * ns_to_ms);
+
+    d["last_a_size_bytes"] = py::int_(static_cast<unsigned long long>(s.last_a_size));
+    d["last_b_size_bytes"] = py::int_(static_cast<unsigned long long>(s.last_b_size));
+    d["last_c_size_bytes"] = py::int_(static_cast<unsigned long long>(s.last_c_size));
+    d["last_m"] = py::int_(s.last_m);
+    d["last_n"] = py::int_(s.last_n);
+    d["last_k"] = py::int_(s.last_k);
+    d["last_mode"] = py::int_(s.last_mode);
+    d["last_used_bslot"] = py::bool_(s.last_used_bslot != 0);
+    return d;
+}
+
 py::array_t<uint32_t> pack_int8_a(py::array_t<int8_t, py::array::c_style | py::array::forcecast> a) {
     py::buffer_info in = a.request();
     require_2d(in, "A");
@@ -852,13 +893,25 @@ PYBIND11_MODULE(accel_ip, m) {
     m.def("xmmult_mixed_device_init", &xmmult_mixed_device_init,
         "Initialize XMmult_mixed device",
         py::return_value_policy::reference);
-    m.def("xmmult_mixed_execute", &xmmult_mixed_execute, "Execute XMmult_mixed operation");
+    m.def(
+        "xmmult_mixed_execute",
+        &xmmult_mixed_execute,
+        py::call_guard<py::gil_scoped_release>(),
+        "Execute XMmult_mixed operation"
+    );
     m.def("xmmult_mixed_bcache_reset", &xmmult_mixed_bcache_reset, "Reset device-side B slot cache");
     m.def("xmmult_mixed_bcache_alloc_slot", &xmmult_mixed_bcache_alloc_slot, py::arg("instance"), py::arg("b_size"), py::arg("align") = 64,
           "Allocate a device-side B slot, returns slot_id or -1");
     m.def("xmmult_mixed_bcache_load_slot", &xmmult_mixed_bcache_load_slot, "Load packed B into a device-side slot");
-    m.def("xmmult_mixed_execute_bslot", &xmmult_mixed_execute_bslot, "Execute XMmult_mixed using cached B slot");
+    m.def(
+        "xmmult_mixed_execute_bslot",
+        &xmmult_mixed_execute_bslot,
+        py::call_guard<py::gil_scoped_release>(),
+        "Execute XMmult_mixed using cached B slot"
+    );
     m.def("xmmult_mixed_bcache_stats", &xmmult_mixed_bcache_stats, "Get device-side B slot cache stats");
+    m.def("xmmult_mixed_profile_reset", &xmmult_mixed_profile_reset, "Reset execute-stage profile stats");
+    m.def("xmmult_mixed_profile_stats", &xmmult_mixed_profile_stats, "Get execute-stage profile stats");
     m.def("pack_int8_a", &pack_int8_a, "Pack INT8 matrix A(m, k) to uint32 words");
     m.def("pack_int8_bt", &pack_int8_bt, "Pack INT8 matrix B(k, n) in BT layout to uint32 words");
     m.def("pack_int4_a", &pack_int4_a, "Pack INT4 matrix A(m, k) to uint32 words");
